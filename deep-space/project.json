@@ -1,0 +1,256 @@
+{
+	"contentrating": "Everyone",
+	"description": "A ringed planet, its moon and a nebula-lit sky. The starlight circles the planet once a day. Comets, a passing ship and shooting stars drift through.",
+	"file": "index.html",
+	"tags": [
+		"Sci-Fi",
+		"Relaxing"
+	],
+	"title": "Deep Space",
+	"type": "web",
+	"general": {
+		"supportsaudioprocessing": true,
+		"properties": {
+			"timemode": {
+				"order": 100,
+				"text": "Time source (moves the starlight around the planet)",
+				"type": "combo",
+				"value": "system",
+				"options": [
+					{
+						"label": "System clock (live)",
+						"value": "system"
+					},
+					{
+						"label": "Fixed hour",
+						"value": "custom"
+					},
+					{
+						"label": "Time-lapse",
+						"value": "fast"
+					}
+				]
+			},
+			"customhour": {
+				"order": 101,
+				"text": "Fixed hour (0-24)",
+				"type": "slider",
+				"min": 0,
+				"max": 24,
+				"value": 18.75,
+				"fraction": true,
+				"precision": 2,
+				"editable": true,
+				"condition": "timemode.value == 'custom'"
+			},
+			"timespeed": {
+				"order": 102,
+				"text": "Time-lapse speed (minutes per second)",
+				"type": "slider",
+				"min": 1,
+				"max": 240,
+				"value": 20,
+				"fraction": false,
+				"editable": true,
+				"condition": "timemode.value == 'fast'"
+			},
+			"shootingstars": {
+				"order": 230,
+				"text": "Shooting stars",
+				"type": "bool",
+				"value": true
+			},
+			"parallax": {
+				"order": 250,
+				"text": "Mouse parallax",
+				"type": "bool",
+				"value": true
+			},
+			"parallaxamount": {
+				"order": 251,
+				"text": "Parallax strength (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "parallax.value"
+			},
+			"showclock": {
+				"order": 300,
+				"text": "Show clock",
+				"type": "bool",
+				"value": true
+			},
+			"use24h": {
+				"order": 301,
+				"text": "24-hour clock",
+				"type": "bool",
+				"value": false,
+				"condition": "showclock.value"
+			},
+			"infodetail": {
+				"order": 302,
+				"text": "Info under the clock",
+				"type": "combo",
+				"value": "off",
+				"options": [
+					{
+						"label": "Date only",
+						"value": "off"
+					},
+					{
+						"label": "Date + moon phase",
+						"value": "moon"
+					}
+				],
+				"condition": "showclock.value"
+			},
+			"clockpos": {
+				"order": 303,
+				"text": "Clock position",
+				"type": "combo",
+				"value": "tl",
+				"options": [
+					{
+						"label": "Top left",
+						"value": "tl"
+					},
+					{
+						"label": "Top right",
+						"value": "tr"
+					},
+					{
+						"label": "Bottom left",
+						"value": "bl"
+					},
+					{
+						"label": "Bottom right",
+						"value": "br"
+					},
+					{
+						"label": "Center",
+						"value": "c"
+					}
+				],
+				"condition": "showclock.value"
+			},
+			"clocksize": {
+				"order": 304,
+				"text": "Clock text size (%)",
+				"type": "slider",
+				"min": 25,
+				"max": 300,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "showclock.value"
+			},
+			"seed": {
+				"order": 400,
+				"text": "Layout seed (nebula, stars, rocks)",
+				"type": "slider",
+				"min": 1,
+				"max": 999,
+				"value": 42,
+				"fraction": false,
+				"editable": true
+			},
+			"quality": {
+				"order": 410,
+				"text": "Quality",
+				"type": "combo",
+				"value": "high",
+				"options": [
+					{
+						"label": "High",
+						"value": "high"
+					},
+					{
+						"label": "Balanced",
+						"value": "medium"
+					},
+					{
+						"label": "Battery saver",
+						"value": "low"
+					}
+				]
+			},
+			"planet": {
+				"order": 200,
+				"text": "Planet",
+				"type": "combo",
+				"value": "ringed",
+				"options": [
+					{
+						"label": "Ringed gas giant",
+						"value": "ringed"
+					},
+					{
+						"label": "Ocean world with city lights",
+						"value": "ocean"
+					},
+					{
+						"label": "Ember world with lava",
+						"value": "ember"
+					}
+				]
+			},
+			"nebula": {
+				"order": 201,
+				"text": "Nebula colors",
+				"type": "combo",
+				"value": "cosmic",
+				"options": [
+					{
+						"label": "Violet + teal",
+						"value": "cosmic"
+					},
+					{
+						"label": "Crimson + gold",
+						"value": "ember"
+					},
+					{
+						"label": "Green + blue",
+						"value": "aurora"
+					}
+				]
+			},
+			"stardensity": {
+				"order": 202,
+				"text": "Star density (%)",
+				"type": "slider",
+				"min": 25,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true
+			},
+			"asteroids": {
+				"order": 210,
+				"text": "Drifting asteroids",
+				"type": "bool",
+				"value": true
+			},
+			"comets": {
+				"order": 211,
+				"text": "Comets",
+				"type": "bool",
+				"value": true
+			},
+			"ship": {
+				"order": 212,
+				"text": "Passing spaceship",
+				"type": "bool",
+				"value": true
+			},
+			"audioreact": {
+				"order": 240,
+				"text": "React to music",
+				"type": "bool",
+				"value": true
+			}
+		}
+	}
+}

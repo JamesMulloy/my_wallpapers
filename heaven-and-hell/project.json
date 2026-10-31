@@ -1,0 +1,233 @@
+{
+	"contentrating": "Everyone",
+	"description": "Heaven on one screen, hell on the other, built for two 1080p monitors in Span mode. The border between them burns: flames lick into heaven, clouds push into hell, embers turn to light and feathers catch fire as they cross. Swap sides in the settings.",
+	"file": "index.html",
+	"tags": [
+		"Fantasy",
+		"Abstract"
+	],
+	"title": "Heaven and Hell",
+	"type": "web",
+	"general": {
+		"supportsaudioprocessing": true,
+		"properties": {
+			"flip": {
+				"order": 100,
+				"text": "Swap sides (hell on the left)",
+				"type": "bool",
+				"value": false
+			},
+			"borderpos": {
+				"order": 110,
+				"text": "Border position (% from the left)",
+				"type": "slider",
+				"min": 20,
+				"max": 80,
+				"value": 50,
+				"fraction": false,
+				"editable": true
+			},
+			"firewidth": {
+				"order": 120,
+				"text": "Border fire width (%)",
+				"type": "slider",
+				"min": 25,
+				"max": 250,
+				"value": 100,
+				"fraction": false,
+				"editable": true
+			},
+			"turbulence": {
+				"order": 121,
+				"text": "Border turbulence (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true
+			},
+			"sway": {
+				"order": 122,
+				"text": "Border sway (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true
+			},
+			"surges": {
+				"order": 130,
+				"text": "Surges (one side pushes the border back)",
+				"type": "bool",
+				"value": true
+			},
+			"arcs": {
+				"order": 131,
+				"text": "Lightning along the border",
+				"type": "bool",
+				"value": true
+			},
+			"crossing": {
+				"order": 132,
+				"text": "Embers turn to light in heaven, feathers burn in hell",
+				"type": "bool",
+				"value": true
+			},
+			"clockdrift": {
+				"order": 133,
+				"text": "Border follows the clock (heaven gains by day, hell by night)",
+				"type": "bool",
+				"value": true
+			},
+			"life": {
+				"order": 200,
+				"text": "Doves and bats (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true
+			},
+			"particles": {
+				"order": 201,
+				"text": "Embers, ash and motes (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 300,
+				"value": 100,
+				"fraction": false,
+				"editable": true
+			},
+			"audioreact": {
+				"order": 240,
+				"text": "React to music",
+				"type": "bool",
+				"value": true
+			},
+			"parallax": {
+				"order": 250,
+				"text": "Mouse parallax",
+				"type": "bool",
+				"value": true
+			},
+			"parallaxamount": {
+				"order": 251,
+				"text": "Parallax strength (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "parallax.value"
+			},
+			"showclock": {
+				"order": 300,
+				"text": "Show clock",
+				"type": "bool",
+				"value": true
+			},
+			"use24h": {
+				"order": 301,
+				"text": "24-hour clock",
+				"type": "bool",
+				"value": false,
+				"condition": "showclock.value"
+			},
+			"showdate": {
+				"order": 302,
+				"text": "Show date",
+				"type": "bool",
+				"value": true,
+				"condition": "showclock.value"
+			},
+			"clockpos": {
+				"order": 303,
+				"text": "Clock position",
+				"type": "combo",
+				"value": "tl",
+				"options": [
+					{
+						"label": "Top left",
+						"value": "tl"
+					},
+					{
+						"label": "Top right",
+						"value": "tr"
+					},
+					{
+						"label": "Bottom left",
+						"value": "bl"
+					},
+					{
+						"label": "Bottom right",
+						"value": "br"
+					},
+					{
+						"label": "Center of left screen",
+						"value": "lc"
+					},
+					{
+						"label": "Center of right screen",
+						"value": "rc"
+					}
+				],
+				"condition": "showclock.value"
+			},
+			"clocksize": {
+				"order": 304,
+				"text": "Clock text size (%)",
+				"type": "slider",
+				"min": 25,
+				"max": 300,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "showclock.value"
+			},
+			"seed": {
+				"order": 400,
+				"text": "Layout seed",
+				"type": "slider",
+				"min": 1,
+				"max": 999,
+				"value": 42,
+				"fraction": false,
+				"editable": true
+			},
+			"quality": {
+				"order": 410,
+				"text": "Quality",
+				"type": "combo",
+				"value": "high",
+				"options": [
+					{
+						"label": "High",
+						"value": "high"
+					},
+					{
+						"label": "Balanced",
+						"value": "medium"
+					},
+					{
+						"label": "Battery saver",
+						"value": "low"
+					}
+				]
+			},
+			"bezel": {
+				"order": 111,
+				"text": "Monitor gap compensation (px, for bezels)",
+				"type": "slider",
+				"min": 0,
+				"max": 400,
+				"value": 0,
+				"fraction": false,
+				"editable": true
+			}
+		}
+	}
+}

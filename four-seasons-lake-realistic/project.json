@@ -1,0 +1,366 @@
+{
+	"contentrating": "Everyone",
+	"description": "A realistic-style mountain lake whose sky follows your real clock: true sunrise and sunset for your latitude, golden hour, starry nights with the real moon phase and an audio-reactive aurora. The forest changes with the real season: spring blossom, summer green, autumn colors, bare winter branches under snow. Weather, wildlife, fireflies, falling leaves and holiday fireworks.",
+	"file": "index.html",
+	"tags": [
+		"Nature",
+		"Landscape",
+		"Relaxing"
+	],
+	"title": "Four Seasons Lake (Realistic)",
+	"type": "web",
+	"general": {
+		"supportsaudioprocessing": true,
+		"properties": {
+			"timemode": {
+				"order": 100,
+				"text": "Time source",
+				"type": "combo",
+				"value": "system",
+				"options": [
+					{
+						"label": "System clock (live)",
+						"value": "system"
+					},
+					{
+						"label": "Fixed hour",
+						"value": "custom"
+					},
+					{
+						"label": "Time-lapse",
+						"value": "fast"
+					}
+				]
+			},
+			"customhour": {
+				"order": 101,
+				"text": "Fixed hour (0-24)",
+				"type": "slider",
+				"min": 0,
+				"max": 24,
+				"value": 18.75,
+				"fraction": true,
+				"precision": 2,
+				"editable": true,
+				"condition": "timemode.value == 'custom'"
+			},
+			"timespeed": {
+				"order": 102,
+				"text": "Time-lapse speed (minutes per second)",
+				"type": "slider",
+				"min": 1,
+				"max": 240,
+				"value": 20,
+				"fraction": false,
+				"editable": true,
+				"condition": "timemode.value == 'fast'"
+			},
+			"sunmode": {
+				"order": 110,
+				"text": "Sunrise / sunset",
+				"type": "combo",
+				"value": "auto",
+				"options": [
+					{
+						"label": "Calculate from latitude + date",
+						"value": "auto"
+					},
+					{
+						"label": "Set manually",
+						"value": "manual"
+					}
+				]
+			},
+			"latitude": {
+				"order": 111,
+				"text": "Your latitude",
+				"type": "slider",
+				"min": -60,
+				"max": 66,
+				"value": 40,
+				"fraction": false,
+				"editable": true,
+				"condition": "sunmode.value == 'auto'"
+			},
+			"sunrise": {
+				"order": 112,
+				"text": "Sunrise hour",
+				"type": "slider",
+				"min": 3,
+				"max": 11,
+				"value": 6.5,
+				"fraction": true,
+				"precision": 2,
+				"editable": true,
+				"condition": "sunmode.value == 'manual'"
+			},
+			"sunset": {
+				"order": 113,
+				"text": "Sunset hour",
+				"type": "slider",
+				"min": 14,
+				"max": 23,
+				"value": 18.5,
+				"fraction": true,
+				"precision": 2,
+				"editable": true,
+				"condition": "sunmode.value == 'manual'"
+			},
+			"weather": {
+				"order": 200,
+				"text": "Weather",
+				"type": "combo",
+				"value": "auto",
+				"options": [
+					{
+						"label": "Changes daily (seasonal)",
+						"value": "auto"
+					},
+					{
+						"label": "Clear",
+						"value": "clear"
+					},
+					{
+						"label": "Partly cloudy",
+						"value": "cloudy"
+					},
+					{
+						"label": "Rain + thunder",
+						"value": "rain"
+					},
+					{
+						"label": "Snow",
+						"value": "snow"
+					}
+				]
+			},
+			"fireworks": {
+				"order": 210,
+				"text": "Fireworks",
+				"type": "combo",
+				"value": "holidays",
+				"options": [
+					{
+						"label": "Holidays (New Year, July 4, ...)",
+						"value": "holidays"
+					},
+					{
+						"label": "Holidays + weekend nights",
+						"value": "weekends"
+					},
+					{
+						"label": "Every night",
+						"value": "always"
+					},
+					{
+						"label": "Never",
+						"value": "never"
+					}
+				]
+			},
+			"seasonal": {
+				"order": 211,
+				"text": "Holiday touches (Halloween bats, winter lights)",
+				"type": "bool",
+				"value": true
+			},
+			"shootingstars": {
+				"order": 230,
+				"text": "Shooting stars",
+				"type": "bool",
+				"value": true
+			},
+			"parallax": {
+				"order": 250,
+				"text": "Mouse parallax",
+				"type": "bool",
+				"value": true
+			},
+			"parallaxamount": {
+				"order": 251,
+				"text": "Parallax strength (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "parallax.value"
+			},
+			"showclock": {
+				"order": 300,
+				"text": "Show clock",
+				"type": "bool",
+				"value": true
+			},
+			"use24h": {
+				"order": 301,
+				"text": "24-hour clock",
+				"type": "bool",
+				"value": false,
+				"condition": "showclock.value"
+			},
+			"clockpos": {
+				"order": 303,
+				"text": "Clock position",
+				"type": "combo",
+				"value": "tl",
+				"options": [
+					{
+						"label": "Top left",
+						"value": "tl"
+					},
+					{
+						"label": "Top right",
+						"value": "tr"
+					},
+					{
+						"label": "Bottom left",
+						"value": "bl"
+					},
+					{
+						"label": "Bottom right",
+						"value": "br"
+					},
+					{
+						"label": "Center",
+						"value": "c"
+					}
+				],
+				"condition": "showclock.value"
+			},
+			"clocksize": {
+				"order": 304,
+				"text": "Clock text size (%)",
+				"type": "slider",
+				"min": 25,
+				"max": 300,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "showclock.value"
+			},
+			"seed": {
+				"order": 400,
+				"text": "Landscape layout seed",
+				"type": "slider",
+				"min": 1,
+				"max": 999,
+				"value": 42,
+				"fraction": false,
+				"editable": true
+			},
+			"quality": {
+				"order": 410,
+				"text": "Quality",
+				"type": "combo",
+				"value": "high",
+				"options": [
+					{
+						"label": "High",
+						"value": "high"
+					},
+					{
+						"label": "Balanced",
+						"value": "medium"
+					},
+					{
+						"label": "Battery saver",
+						"value": "low"
+					}
+				]
+			},
+			"season": {
+				"order": 205,
+				"text": "Season",
+				"type": "combo",
+				"value": "auto",
+				"options": [
+					{
+						"label": "Follow the calendar",
+						"value": "auto"
+					},
+					{
+						"label": "Spring",
+						"value": "spring"
+					},
+					{
+						"label": "Summer",
+						"value": "summer"
+					},
+					{
+						"label": "Autumn",
+						"value": "autumn"
+					},
+					{
+						"label": "Winter",
+						"value": "winter"
+					}
+				]
+			},
+			"wildlife": {
+				"order": 220,
+				"text": "Wildlife (birds, deer, fish, canoe)",
+				"type": "slider",
+				"min": 0,
+				"max": 100,
+				"value": 60,
+				"fraction": false,
+				"editable": true
+			},
+			"fireflies": {
+				"order": 225,
+				"text": "Fireflies on summer nights",
+				"type": "bool",
+				"value": true
+			},
+			"aurora": {
+				"order": 240,
+				"text": "Northern lights",
+				"type": "combo",
+				"value": "auto",
+				"options": [
+					{
+						"label": "When music plays, or at high latitude",
+						"value": "auto"
+					},
+					{
+						"label": "Every clear night",
+						"value": "always"
+					},
+					{
+						"label": "Never",
+						"value": "never"
+					}
+				]
+			},
+			"audioreact": {
+				"order": 241,
+				"text": "Aurora and fireflies react to music",
+				"type": "bool",
+				"value": true
+			},
+			"infodetail": {
+				"order": 302,
+				"text": "Info under the clock",
+				"type": "combo",
+				"value": "sun",
+				"options": [
+					{
+						"label": "Date + next sunrise/sunset",
+						"value": "sun"
+					},
+					{
+						"label": "Date only",
+						"value": "off"
+					},
+					{
+						"label": "Everything (phase, weather, season, moon)",
+						"value": "all"
+					}
+				],
+				"condition": "showclock.value"
+			}
+		}
+	}
+}
