@@ -240,6 +240,37 @@
 				"editable": true,
 				"condition": "showclock.value"
 			},
+			"showusage": {
+				"order": 320,
+				"text": "Show AI usage limits (needs the ai_usage feed)",
+				"type": "bool",
+				"value": true
+			},
+			"usagepos": {
+				"order": 321,
+				"text": "AI usage position",
+				"type": "combo",
+				"value": "tr",
+				"options": [
+					{
+						"label": "Top right",
+						"value": "tr"
+					},
+					{
+						"label": "Top left",
+						"value": "tl"
+					},
+					{
+						"label": "Bottom right",
+						"value": "br"
+					},
+					{
+						"label": "Bottom left",
+						"value": "bl"
+					}
+				],
+				"condition": "showusage.value"
+			},
 			"seed": {
 				"order": 400,
 				"text": "Landscape layout seed",

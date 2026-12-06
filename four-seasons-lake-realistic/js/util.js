@@ -7,6 +7,7 @@ W.S = {
   weather: 'auto', fireworks: 'holidays', seasonal: true, season: 'auto', aurora: 'auto', fireflies: true,
   wildlife: 60, shootingstars: true, audioreact: true, parallax: true, parallaxamount: 100,
   showclock: true, use24h: false, infodetail: 'sun', clockpos: 'tl', clocksize: 100,
+  showusage: true, usagepos: 'tr',
   seed: 42, quality: 'high', fps: 60
 };
 
