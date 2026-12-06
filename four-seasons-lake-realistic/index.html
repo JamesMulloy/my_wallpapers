@@ -24,36 +24,6 @@
   #date { font-size: calc(clamp(14px, 1.3vw, 25px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .88; margin-top: .55em; white-space: pre; }
   #info { font-size: calc(clamp(12px, 0.95vw, 18px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .62; margin-top: .45em; white-space: pre; }
   #info.hidden { display: none; }
-
-  /* AI usage box (js/usage.js). Same type as the clock, on a faint frosted panel so it reads over sky and snow. */
-  #usage {
-    position: fixed; z-index: 2; pointer-events: none;
-    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-weight: 300;
-    font-size: clamp(11px, 0.68vw, 14px); color: #fff; letter-spacing: .02em;
-    text-shadow: 0 1px 6px rgba(0,0,0,.45);
-    padding: .85em 1.05em .75em; border-radius: 12px;
-    background: rgba(8, 12, 24, .22); border: 1px solid rgba(255,255,255,.09);
-    backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
-    box-shadow: 0 8px 30px rgba(0,0,0,.18);
-    transition: opacity 1s;
-  }
-  #usage.tl { top: 5vh; left: 4vw; }
-  #usage.tr { top: 5vh; right: 4vw; }
-  #usage.bl { bottom: 34vh; left: 4vw; }
-  #usage.br { bottom: 34vh; right: 4vw; }
-  #usage.hidden { opacity: 0; }
-  #usage .u-head, #usage .u-row { display: grid; grid-template-columns: 6.6em 7.4em 7.4em; column-gap: 1em; align-items: end; }
-  #usage .u-head { font-size: .78em; text-transform: uppercase; letter-spacing: .12em; opacity: .5; margin-bottom: .45em; }
-  #usage .u-row + .u-row { margin-top: .55em; }
-  #usage .u-name { opacity: .85; padding-bottom: .1em; white-space: nowrap; }
-  #usage .u-bar { height: 3px; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
-  #usage .u-bar i { display: block; height: 100%; border-radius: 2px; background: rgba(255,255,255,.82); }
-  #usage .u-mid .u-bar i { background: #ffd27a; }
-  #usage .u-low .u-bar i { background: #ff8a7a; }
-  #usage .u-num { margin-top: .25em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; }
-  #usage .u-num span { opacity: .55; font-size: .9em; }
-  #usage .u-none { opacity: .35; }
-  #usage .u-foot { margin-top: .7em; font-size: .8em; opacity: .5; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -63,7 +33,6 @@
   <div id="date"></div>
   <div id="info"></div>
 </div>
-<div id="usage" class="hidden tr"></div>
 <script src="js/util.js"></script>
 <script src="js/noise.js"></script>
 <script src="js/sky.js"></script>
@@ -75,7 +44,5 @@
 <script src="js/post.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/main.js"></script>
-<script src="js/usage.js"></script>
-<script>W.Usage.init();</script>
 </body>
 </html>
