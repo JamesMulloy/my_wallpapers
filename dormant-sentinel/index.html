@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dormant Sentinel</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060f; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #hud {
+    position: fixed; z-index: 2; pointer-events: none;
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.35);
+    transition: opacity 1s, color 4s;
+  }
+  #hud.tl { top: 5vh; left: 4vw; text-align: left; }
+  #hud.tr { top: 5vh; right: 4vw; text-align: right; }
+  #hud.bl { bottom: 34vh; left: 4vw; text-align: left; }
+  #hud.br { bottom: 34vh; right: 4vw; text-align: right; }
+  #hud.c  { top: 12vh; left: 0; right: 0; text-align: center; }
+  #hud.hidden { opacity: 0; }
+  #time { font-size: calc(clamp(48px, 7.5vw, 150px) * var(--hud-scale, 1)); font-weight: 200; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+  #time small { font-size: .32em; font-weight: 300; margin-left: .25em; opacity: .8; letter-spacing: .05em; }
+  #date { font-size: calc(clamp(14px, 1.3vw, 25px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .88; margin-top: .55em; white-space: pre; }
+  #info { font-size: calc(clamp(12px, 0.95vw, 18px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .62; margin-top: .45em; white-space: pre; }
+  #info.hidden { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="tl hidden">
+  <div id="time">--:--</div>
+  <div id="date"></div>
+  <div id="info"></div>
+</div>
+<script src="js/util.js"></script>
+<script src="js/noise.js"></script>
+<script src="js/world.js"></script>
+<script src="js/head.js"></script>
+<script src="js/jungle.js"></script>
+<script src="js/blueprint.js"></script>
+<script src="js/post.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

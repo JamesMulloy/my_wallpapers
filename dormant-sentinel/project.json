@@ -1,0 +1,380 @@
+{
+	"contentrating": "Everyone",
+	"description": "A dormant stone sentinel overgrown by jungle on one screen, its living blueprint on the other. Follows your clock and weather; the eye glows with its heartbeat and watches your cursor. Made for two monitors (span), works on one.",
+	"file": "index.html",
+	"tags": [
+		"Sci-Fi",
+		"Nature",
+		"Fantasy"
+	],
+	"title": "Dormant Sentinel",
+	"type": "web",
+	"general": {
+		"supportsaudioprocessing": true,
+		"properties": {
+			"layout": {
+				"order": 10,
+				"text": "Show",
+				"type": "combo",
+				"value": "auto",
+				"options": [
+					{
+						"label": "Auto (both screens when spanned)",
+						"value": "auto"
+					},
+					{
+						"label": "Jungle and blueprint side by side",
+						"value": "split"
+					},
+					{
+						"label": "Jungle only",
+						"value": "jungle"
+					},
+					{
+						"label": "Blueprint only",
+						"value": "blueprint"
+					}
+				]
+			},
+			"swap": {
+				"order": 11,
+				"text": "Swap screens (blueprint on the left)",
+				"type": "bool",
+				"value": false
+			},
+			"timemode": {
+				"order": 100,
+				"text": "Time source",
+				"type": "combo",
+				"value": "system",
+				"options": [
+					{
+						"label": "System clock (live)",
+						"value": "system"
+					},
+					{
+						"label": "Fixed hour",
+						"value": "custom"
+					},
+					{
+						"label": "Time-lapse",
+						"value": "fast"
+					}
+				]
+			},
+			"customhour": {
+				"order": 101,
+				"text": "Fixed hour (0-24)",
+				"type": "slider",
+				"min": 0,
+				"max": 24,
+				"value": 10.5,
+				"fraction": true,
+				"editable": true,
+				"precision": 2,
+				"condition": "timemode.value == 'custom'"
+			},
+			"timespeed": {
+				"order": 102,
+				"text": "Time-lapse speed (minutes per second)",
+				"type": "slider",
+				"min": 1,
+				"max": 240,
+				"value": 20,
+				"fraction": false,
+				"editable": true,
+				"condition": "timemode.value == 'fast'"
+			},
+			"sunmode": {
+				"order": 110,
+				"text": "Sunrise / sunset",
+				"type": "combo",
+				"value": "auto",
+				"options": [
+					{
+						"label": "Calculate from latitude + date",
+						"value": "auto"
+					},
+					{
+						"label": "Set manually",
+						"value": "manual"
+					}
+				]
+			},
+			"latitude": {
+				"order": 111,
+				"text": "Your latitude",
+				"type": "slider",
+				"min": -60,
+				"max": 66,
+				"value": 40,
+				"fraction": false,
+				"editable": true,
+				"condition": "sunmode.value == 'auto'"
+			},
+			"sunrise": {
+				"order": 112,
+				"text": "Sunrise hour",
+				"type": "slider",
+				"min": 3,
+				"max": 10,
+				"value": 6.5,
+				"fraction": true,
+				"editable": true,
+				"precision": 2,
+				"condition": "sunmode.value == 'manual'"
+			},
+			"sunset": {
+				"order": 113,
+				"text": "Sunset hour",
+				"type": "slider",
+				"min": 14,
+				"max": 22,
+				"value": 18.5,
+				"fraction": true,
+				"editable": true,
+				"precision": 2,
+				"condition": "sunmode.value == 'manual'"
+			},
+			"weather": {
+				"order": 200,
+				"text": "Weather",
+				"type": "combo",
+				"value": "auto",
+				"options": [
+					{
+						"label": "Changes daily",
+						"value": "auto"
+					},
+					{
+						"label": "Clear",
+						"value": "clear"
+					},
+					{
+						"label": "Mist",
+						"value": "mist"
+					},
+					{
+						"label": "Rain",
+						"value": "rain"
+					}
+				]
+			},
+			"shafts": {
+				"order": 210,
+				"text": "Light shafts",
+				"type": "bool",
+				"value": true
+			},
+			"fireflies": {
+				"order": 211,
+				"text": "Fireflies at night",
+				"type": "bool",
+				"value": true
+			},
+			"wildlife": {
+				"order": 212,
+				"text": "Birds (bats on Halloween)",
+				"type": "bool",
+				"value": true
+			},
+			"particles": {
+				"order": 213,
+				"text": "Motes, leaves and rain (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true
+			},
+			"eyefollow": {
+				"order": 300,
+				"text": "Eye follows the cursor",
+				"type": "bool",
+				"value": true
+			},
+			"bpm": {
+				"order": 301,
+				"text": "Heartbeat (beats per minute)",
+				"type": "slider",
+				"min": 20,
+				"max": 140,
+				"value": 42,
+				"fraction": false,
+				"editable": true
+			},
+			"audioreact": {
+				"order": 302,
+				"text": "React to music",
+				"type": "bool",
+				"value": true
+			},
+			"tint": {
+				"order": 310,
+				"text": "Blueprint color",
+				"type": "combo",
+				"value": "amber",
+				"options": [
+					{
+						"label": "Amber",
+						"value": "amber"
+					},
+					{
+						"label": "Cyan",
+						"value": "cyan"
+					},
+					{
+						"label": "Green",
+						"value": "green"
+					},
+					{
+						"label": "Red",
+						"value": "red"
+					},
+					{
+						"label": "White",
+						"value": "white"
+					}
+				]
+			},
+			"labels": {
+				"order": 311,
+				"text": "Blueprint callout labels",
+				"type": "bool",
+				"value": true
+			},
+			"scanline": {
+				"order": 312,
+				"text": "Blueprint scan sweep",
+				"type": "bool",
+				"value": true
+			},
+			"parallax": {
+				"order": 400,
+				"text": "Mouse parallax",
+				"type": "bool",
+				"value": true
+			},
+			"parallaxamount": {
+				"order": 401,
+				"text": "Parallax strength (%)",
+				"type": "slider",
+				"min": 0,
+				"max": 200,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "parallax.value"
+			},
+			"showclock": {
+				"order": 500,
+				"text": "Show clock",
+				"type": "bool",
+				"value": true
+			},
+			"use24h": {
+				"order": 501,
+				"text": "24-hour clock",
+				"type": "bool",
+				"value": false,
+				"condition": "showclock.value"
+			},
+			"clockpos": {
+				"order": 502,
+				"text": "Clock position",
+				"type": "combo",
+				"value": "blueprint",
+				"options": [
+					{
+						"label": "On the blueprint readout",
+						"value": "blueprint"
+					},
+					{
+						"label": "Top left",
+						"value": "tl"
+					},
+					{
+						"label": "Top right",
+						"value": "tr"
+					},
+					{
+						"label": "Bottom left",
+						"value": "bl"
+					},
+					{
+						"label": "Bottom right",
+						"value": "br"
+					},
+					{
+						"label": "Top center",
+						"value": "c"
+					}
+				],
+				"condition": "showclock.value"
+			},
+			"infodetail": {
+				"order": 503,
+				"text": "Overlay clock detail",
+				"type": "combo",
+				"value": "sun",
+				"options": [
+					{
+						"label": "Time and date",
+						"value": "off"
+					},
+					{
+						"label": "Plus next sunrise/sunset",
+						"value": "sun"
+					},
+					{
+						"label": "Everything",
+						"value": "all"
+					}
+				],
+				"condition": "showclock.value && clockpos.value != 'blueprint'"
+			},
+			"clocksize": {
+				"order": 504,
+				"text": "Clock text size (%)",
+				"type": "slider",
+				"min": 25,
+				"max": 300,
+				"value": 100,
+				"fraction": false,
+				"editable": true,
+				"condition": "showclock.value"
+			},
+			"seed": {
+				"order": 600,
+				"text": "Foreground plants and particles (seed)",
+				"type": "slider",
+				"min": 1,
+				"max": 999,
+				"value": 42,
+				"fraction": false,
+				"editable": true
+			},
+			"quality": {
+				"order": 610,
+				"text": "Quality",
+				"type": "combo",
+				"value": "high",
+				"options": [
+					{
+						"label": "High (full resolution)",
+						"value": "high"
+					},
+					{
+						"label": "Medium",
+						"value": "medium"
+					},
+					{
+						"label": "Low (faster on weak GPUs)",
+						"value": "low"
+					}
+				]
+			}
+		}
+	}
+}
