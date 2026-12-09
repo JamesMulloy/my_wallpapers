@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alpine Aurora Lake</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #04060d; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #hud {
+    position: fixed; z-index: 2; pointer-events: none;
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.62), 0 1px 4px rgba(0,0,0,.68);
+    transition: opacity 1s, color 4s;
+  }
+  #hud.tl { top: 5vh; left: clamp(24px, 3.5vw, 96px); text-align: left; }
+  #hud.tr { top: 5vh; right: clamp(24px, 3.5vw, 96px); text-align: right; }
+  #hud.bl { bottom: 35vh; left: clamp(24px, 3.5vw, 96px); text-align: left; }
+  #hud.br { bottom: 35vh; right: clamp(24px, 3.5vw, 96px); text-align: right; }
+  #hud.c  { top: 12vh; left: 50vw; transform: translateX(-50%); width: max-content; text-align: center; }
+  #hud.cl { top: 10vh; left: 25vw; transform: translateX(-50%); width: max-content; text-align: center; }
+  #hud.cr { top: 10vh; left: 75vw; transform: translateX(-50%); width: max-content; text-align: center; }
+  #hud.hidden { opacity: 0; }
+  #time { font-size: calc(clamp(44px, min(7.5vw, 12.8vh), 150px) * var(--hud-scale, 1)); font-weight: 200; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+  #time small { font-size: .32em; font-weight: 300; margin-left: .25em; opacity: .85; letter-spacing: .05em; }
+  #date { font-size: calc(clamp(13px, min(1.3vw, 2.25vh), 25px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .94; margin-top: .55em; white-space: pre; text-shadow: 0 1px 6px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.75); }
+  #info { font-size: calc(clamp(11px, min(0.95vw, 1.65vh), 18px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .78; margin-top: .45em; white-space: pre; text-shadow: 0 1px 6px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.75); }
+  #info.hidden { display: none; }
+  /* AI usage box (js/usage.js). Same type as the clock, on a faint frosted panel so it reads over sky and aurora. */
+  #usage {
+    position: fixed; z-index: 2; pointer-events: none;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-weight: 300;
+    font-size: clamp(11px, min(0.68vw, 1.2vh), 14px); color: #fff; letter-spacing: .02em;
+    text-shadow: 0 1px 6px rgba(0,0,0,.8), 0 0 2px rgba(0,0,0,.6);
+    padding: .85em 1.05em .75em; border-radius: 12px;
+    background: rgba(6, 10, 22, .26); border: 1px solid rgba(255,255,255,.09);
+    backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+    box-shadow: 0 8px 30px rgba(0,0,0,.2);
+    transition: opacity 1s;
+  }
+  #usage.tl { top: 5vh; left: clamp(24px, 3.5vw, 96px); }
+  #usage.tr { top: 5vh; right: clamp(24px, 3.5vw, 96px); }
+  #usage.bl { bottom: 35vh; left: clamp(24px, 3.5vw, 96px); }
+  #usage.br { bottom: 35vh; right: clamp(24px, 3.5vw, 96px); }
+  #usage.hidden { opacity: 0; }
+  /* One grid for header and rows; the header shrinks its text inside the spans so the columns stay the same width. */
+  #usage .u-head, #usage .u-row { display: grid; grid-template-columns: 6.6em 7.4em 7.4em; column-gap: 1.2em; align-items: start; }
+  #usage .u-head { margin-bottom: .4em; }
+  #usage .u-head span { font-size: .72em; line-height: 1.4; text-transform: uppercase; letter-spacing: .14em; opacity: .55; }
+  #usage .u-row + .u-row { margin-top: .6em; }
+  #usage .u-name { opacity: .88; white-space: nowrap; line-height: 1.4; }
+  #usage .u-bar { height: 3px; margin-top: .3em; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
+  #usage .u-bar i { display: block; height: 100%; border-radius: 2px; background: rgba(255,255,255,.85); }
+  #usage .u-mid .u-bar i { background: #ffd27a; }
+  #usage .u-low .u-bar i { background: #ff8a7a; }
+  #usage .u-mid .u-num { color: #ffd27a; }
+  #usage .u-low .u-num { color: #ff8a7a; }
+  #usage .u-num { line-height: 1.4; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; align-items: baseline; }
+  #usage .u-num span { opacity: .6; font-size: .9em; }
+  #usage .u-none { opacity: .35; }
+  #usage .u-foot { margin-top: .7em; font-size: .8em; opacity: .55; white-space: nowrap; }
+  #fallback {
+    position: fixed; inset: 0; z-index: 1; display: none; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 35%, #16263d 0%, #09101d 55%, #04060d 100%);
+    color: rgba(255,255,255,.72); font: 300 16px/1.5 "Segoe UI", system-ui, sans-serif;
+    letter-spacing: .03em; text-align: center; padding: 24px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fallback"></div>
+<div id="hud" class="tl">
+  <div id="time">--:--</div>
+  <div id="date"></div>
+  <div id="info"></div>
+</div>
+<div id="usage" class="hidden tr"></div>
+<script src="js/util.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/sky_aurora.js"></script>
+<script src="js/life.js"></script>
+<script src="js/compose.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+<script src="js/usage.js"></script>
+<script>W.Usage.init();</script>
+</body>
+</html>
