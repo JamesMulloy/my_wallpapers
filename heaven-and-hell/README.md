@@ -26,6 +26,10 @@ fills one screen and hell the other, and the border between them burns.
 
 The scene is always drawn with heaven on the left. "Swap sides" mirrors the canvas with CSS.
 
+"Monitor gap compensation" draws the scene that many pixels wider, as if the bezels were part of the picture,
+then cuts that strip out of the middle. Lines then continue straight across the two screens. It only applies
+when the page is wider than 2.6:1 (side-by-side screens).
+
 ## Testing
 
 Serve the parent folder and open `heaven-and-hell/index.html`. Any setting can be passed in the URL, e.g.
