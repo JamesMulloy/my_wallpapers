@@ -19,6 +19,9 @@ W.Post = (() => {
 
   function apply(ctx, cv, env) {
     const { w, h } = W.L;
+    // Night exposure: add the frame onto itself, which multiplies every pixel (about 1.5x at full night). Detail
+    // in the lake, hills and trees gets clearer while true black stays black, with no colour cast.
+    if (env.night > 0.01) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env.night * 0.5; ctx.drawImage(cv, 0, 0, w, h); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
     // Bloom: downscale, square the image twice so only highlights survive, blur, add back.
     const s = small.getContext('2d'), b = blur.getContext('2d');
     s.globalCompositeOperation = 'copy'; s.drawImage(cv, 0, 0, small.width, small.height);

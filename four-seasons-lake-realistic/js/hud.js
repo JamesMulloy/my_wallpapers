@@ -3,6 +3,64 @@
 W.HUD = (() => {
   const $ = id => document.getElementById(id);
   let last = '';
+
+  // Drag the clock anywhere with the left button. The clock ignores the pointer, and on the desktop events only
+  // reach the page as forwarded input, so the listeners sit on the window and test the text's bounds themselves.
+  // The spot is kept as fractions of the screen and remembers which "Clock position" preset it replaced: picking
+  // a different preset in the settings clears it.
+  const KEY = 'fourSeasonsLakeRealistic.clockSpot', GRAB = 8, THRESHOLD = 4;
+  let spot = null, drag = null;
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) spot = s;
+  } catch (e) { /* no storage here: the clock still drags, it just isn't remembered */ }
+  const saveSpot = () => {
+    try { if (spot) localStorage.setItem(KEY, JSON.stringify(spot)); else localStorage.removeItem(KEY); } catch (e) { /* see above */ }
+  };
+
+  function place() {
+    const st = $('hud').style;
+    if (!spot) { st.left = st.top = st.right = st.bottom = st.width = ''; return; }
+    st.right = st.bottom = 'auto'; st.width = 'max-content';
+    const r = $('hud').getBoundingClientRect();
+    st.left = W.clamp(spot.x * innerWidth, 0, Math.max(0, innerWidth - r.width)) + 'px';
+    st.top = W.clamp(spot.y * innerHeight, 0, Math.max(0, innerHeight - r.height)) + 'px';
+  }
+
+  function textBounds() {
+    const range = document.createRange();
+    range.selectNodeContents($('hud'));
+    return range.getBoundingClientRect();
+  }
+
+  function endDrag() {
+    if (drag && drag.moved) saveSpot();
+    drag = null;
+  }
+
+  addEventListener('pointerdown', e => {
+    endDrag(); // a release over another window never reaches the page, so a new press also finishes the old drag
+    if (e.button !== 0 || !W.S.showclock) return;
+    const r = textBounds();
+    if (e.clientX < r.left - GRAB || e.clientX > r.right + GRAB || e.clientY < r.top - GRAB || e.clientY > r.bottom + GRAB) return;
+    drag = { sx: e.clientX, sy: e.clientY, ox: e.clientX - r.left, oy: e.clientY - $('hud').getBoundingClientRect().top, moved: false };
+  });
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!e.buttons) { endDrag(); return; }
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < THRESHOLD) return;
+    drag.moved = true;
+    spot = { x: (e.clientX - drag.ox) / innerWidth, y: (e.clientY - drag.oy) / innerHeight, base: W.S.clockpos };
+    place();
+  });
+  addEventListener('pointerup', endDrag);
+  addEventListener('pointercancel', endDrag);
+  addEventListener('resize', place);
+
+  function presetChanged(value) {
+    if (!spot || spot.base === value) return;
+    spot = null; drag = null; saveSpot(); place();
+  }
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -45,6 +103,7 @@ W.HUD = (() => {
     const key = [d.getHours(), d.getMinutes(), S.use24h, detail, phaseLabel(env), env.weather, env.foliage ? env.foliage.name : ''].join('|');
     if (key === last) return;
     last = key;
+    place(); // the text's width changes with the time, so keep it on screen
     $('time').innerHTML = fmt(env.h, true);
     const h = env.h, night = h < st.rise || h >= st.set, next = night ? st.rise : st.set;
     const parts = [];
@@ -61,5 +120,5 @@ W.HUD = (() => {
     info.textContent = [`${phaseLabel(env)}, ${night ? 'sunrise' : 'sunset'} in ${dur(next - h)}`, wx, env.foliage && env.foliage.name, `${W.phaseName(env.phase)} ${illum}%`].filter(Boolean).join('  ·  ');
   }
 
-  return { update, reset: () => { last = ''; } };
+  return { update, presetChanged, reset: () => { last = ''; } };
 })();

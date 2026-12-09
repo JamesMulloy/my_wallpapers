@@ -47,6 +47,7 @@
       for (const k in p) {
         if (!(k in W.S)) continue;
         W.S[k] = p[k].value;
+        if (k === 'clockpos') W.HUD.presetChanged(p[k].value);
         if (k === 'seed' || k === 'quality') rebuild = true;
         if (k === 'timemode' || k === 'timespeed') W.simStart = Date.now();
       }
