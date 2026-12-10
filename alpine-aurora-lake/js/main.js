@@ -4,7 +4,6 @@
   W.audio = {
     bins: new Float32Array(64),
     level: 0, bass: 0, mid: 0, high: 0,
-    rawBass: 0, rawMid: 0, rawHigh: 0,
     lastAt: 0
   };
   const rawBins = new Float32Array(64);
@@ -170,9 +169,9 @@
     const count = Math.min(64, arr.length);
     for (let i = 0; i < 64; i++) {
       const l = i < count && arr[i] > 0 ? arr[i] : 0;
-      const r = stereo && arr[i + 64] > 0 ? arr[i + 64] : l;
+      const r = stereo ? Math.max(0, arr[i + 64] || 0) : l;
       const raw = Math.min(1.6, Math.max(l, r) * 1.3);
-      rawBins[i] = raw;
+      rawBins[i] = Math.min(1.6, (l + r) * 0.65);
       const clamped = raw > 1 ? 1 : raw;
       a.bins[i] += (clamped - a.bins[i]) * (clamped > a.bins[i] ? 0.78 : 0.28);
     }
@@ -182,10 +181,14 @@
     a.bass = poolBand(a.bins, 0, 13, 0.55, 0.45);
     a.mid = poolBand(a.bins, 14, 35, 0.65, 0.35);
     a.high = poolBand(a.bins, 36, 55, 0.65, 0.35);
-    a.rawBass = poolBand(rawBins, 0, 13, 0.55, 0.45);
-    a.rawMid = poolBand(rawBins, 14, 35, 0.65, 0.35);
-    a.rawHigh = poolBand(rawBins, 36, 55, 0.65, 0.35);
     a.lastAt = performance.now();
+    // Favor energy spread across a band over an isolated loud frequency.
+    W.SkyAurora.sampleAudio(
+      poolBand(rawBins, 0, 13, 0.95, 0.05),
+      poolBand(rawBins, 14, 35, 0.85, 0.15),
+      poolBand(rawBins, 36, 55, 0.85, 0.15),
+      a.lastAt
+    );
   }
   W.pushAudio = onAudio;
   if (window.wallpaperRegisterAudioListener) {
@@ -212,17 +215,14 @@
       a.bass *= dec;
       a.mid *= dec;
       a.high *= dec;
-      a.rawBass *= dec;
-      a.rawMid *= dec;
-      a.rawHigh *= dec;
-      let peak = Math.max(a.level, a.bass, a.mid, a.high, a.rawBass, a.rawMid, a.rawHigh);
+      let peak = Math.max(a.level, a.bass, a.mid, a.high);
       const b = a.bins;
       for (let i = 0; i < 64; i++) {
         b[i] *= dec;
         if (b[i] > peak) peak = b[i];
       }
       if (peak < 1e-4) {
-        a.level = a.bass = a.mid = a.high = a.rawBass = a.rawMid = a.rawHigh = 0;
+        a.level = a.bass = a.mid = a.high = 0;
         b.fill(0);
         a.lastAt = 0;
       }

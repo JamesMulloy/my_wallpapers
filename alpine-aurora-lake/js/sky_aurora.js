@@ -1,16 +1,18 @@
 // 3D volumetric multi-curtain Aurora Borealis & volumetric perspective cloud deck.
 W.SkyAurora = (() => {
   let auroraFBO = null, cloudFBO = null;
-  let fade = 0, act = 0.25, audioAct = 0, bassAvg = 0, cooldown = 0, nextNaturalSurge = 9;
-  let musicPresence = 0, gainRef = 0.14, driveAvg = 0, beatEnv = 0, rhythmEnv = 0;
-  let pulse = 0, shimmer = 0, bBass = 0, bLowMid = 0, bHiMid = 0, bHigh = 0, surgeSide = 0;
+  let fade = 0, act = 0.25, nextNaturalSurge = 9;
+  let musicPresence = 0, pulse = 0, shimmer = 0;
+  let audioAt = -Infinity, audioEnergy = 0, audioTexture = 0;
+  let lastBass = 0, lastMid = 0, bassRef = 0, midRef = 0;
+  let hitAt = -Infinity, hitStrength = 0;
   let motion = 0, drift = 0, lastVis = 0;
   let cloudTimer = 0, cloudDirty = true, lastCloudKey = '', auroraActive = false, lastMode = null;
-  const surges = [];
-  const surgeUniform = new Float32Array(16); // 4 * vec4(xPos, age, strength, speed)
-  const pulseUniform = new Float32Array(4);  // pulse, shimmer, musicPresence * min(1, react), beatPulse
-  const bandUniform = new Float32Array(4);   // bBass, bLowMid, bHiMid, bHigh
+  let naturalSurge = null;
+  const surgeUniform = new Float32Array(3); // x position, age, strength
+  const audioTimeoutMs = 250;
   const smoothRate = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-dt * rate));
+  const hitEnvelope = now => hitStrength * Math.exp(-11 * (now - hitAt) / 1000);
 
   const FRAG_AURORA = `#version 300 es
 precision highp float;
@@ -29,9 +31,9 @@ uniform float uSeed;
 uniform int uSteps;
 uniform float uHdrScale;
 uniform float uClockClear;
-uniform vec4 uSurges[4];
-uniform vec4 uAudioPulse;
-uniform vec4 uAudioBands;
+uniform vec3 uSurge;
+uniform float uPulse;
+uniform float uShimmer;
 
 vec3 camRay(float sx, float vY) {
   float yaw = (sx - 0.5) * (uAspect / uFocal);
@@ -53,11 +55,6 @@ float triNoise2(vec2 p) {
 
 // Evaluate 3D curtain ribbon density at 2D shell projection p and normalized altitude alt (0..1).
 void evalCurtains(vec2 p, float alt, float surgeField, float clockClear, out float dMain, out float dUpper, out float dSub) {
-  float pulse = uAudioPulse.x;
-  float shimmer = uAudioPulse.y;
-  float beat = uAudioPulse.w;
-  float pClamped = min(pulse, 1.2);
-
   // uNoiseTex contains 16 periodic cells per UV 1.0; small multipliers yield broad silky bends.
   vec2 wA = texture(uNoiseTex, p * 0.018 + vec2(uDrift * 0.004, -uDrift * 0.002)).rg - 0.5;
   vec2 wB = texture(uNoiseTex, p * 0.040 - vec2(uMotion * 0.006, uDrift * 0.003)).rg - 0.5;
@@ -73,21 +70,20 @@ void evalCurtains(vec2 p, float alt, float surgeField, float clockClear, out flo
   // Primary sweeping hero curtain curving smoothly across the northern sky with dark sky gaps
   float arcZ = 2.40 - 0.025 * pxClamp + 0.78 * sin(p.x * 0.55 + uDrift * 0.045 + uSeed * 0.13) + 0.36 * cos(p.x * 0.98 - uDrift * 0.06);
   float dist1 = abs((pLat - arcZ) + curl * 0.92);
-  float w1 = 0.15 + 0.085 * alt + 0.03 * uAct + 0.035 * pClamped;
-  dMain = exp(-(dist1 * dist1) / (w1 * w1)) * (0.28 + 0.72 * ribbonMod) * (0.36 + 0.64 * clockClear) * (1.0 + 0.22 * min(uAudioBands.y, 1.1));
+  float w1 = 0.15 + 0.085 * alt + 0.03 * uAct + 0.025 * uPulse;
+  dMain = exp(-(dist1 * dist1) / (w1 * w1)) * (0.28 + 0.72 * ribbonMod) * (0.36 + 0.64 * clockClear);
 
   // Secondary deeper/higher folding veil with independent S-waves
   float arc2Z = 3.55 - 0.022 * pxClamp + 0.88 * cos(p.x * 0.40 - uDrift * 0.032 + 1.7 + uSeed * 0.21);
   float dist2 = abs((pLat - arc2Z) + (curl * 1.05 + wB.x * 0.58));
-  float w2 = 0.20 + 0.095 * alt + 0.03 * min(shimmer, 1.1);
-  float upperAmp = 0.62 * (1.0 + 0.35 * min(uAudioBands.z + uAudioBands.w * 0.6, 1.3) + 0.22 * min(shimmer, 1.1));
-  dUpper = exp(-(dist2 * dist2) / (w2 * w2)) * upperAmp * (0.35 + 0.65 * ribbonMod);
+  float w2 = 0.20 + 0.095 * alt + 0.015 * uShimmer;
+  dUpper = exp(-(dist2 * dist2) / (w2 * w2)) * 0.62 * (0.35 + 0.65 * ribbonMod);
 
-  // Third active lower substorm drapery awakened by solar-wind / music energy & surges
+  // Lower drapery brightens on natural surges and musical accents.
   float arc3Z = 1.68 - 0.018 * pxClamp + 0.60 * sin(p.x * 0.68 + uMotion * 0.065 + 3.1);
   float dist3 = abs((pLat - arc3Z) + (curl * 0.78 - wA.y * 0.62));
-  float w3 = 0.14 + 0.065 * alt + 0.03 * min(beat, 1.1);
-  float subDrive = clamp(uAct + surgeField * 0.80, 0.0, 1.0) + min(uAudioBands.x * 0.32 + beat * 0.32, 0.42);
+  float w3 = 0.14 + 0.065 * alt + 0.025 * uPulse;
+  float subDrive = clamp(uAct + surgeField * 0.80, 0.0, 1.0) + 0.24 * uPulse;
   dSub = exp(-(dist3 * dist3) / (w3 * w3)) * (0.16 + 0.84 * subDrive) * (0.35 + 0.64 * clockClear);
 }
 
@@ -105,29 +101,14 @@ void main() {
     return;
   }
 
-  float pulse = uAudioPulse.x;
-  float shimmer = uAudioPulse.y;
-  float music = uAudioPulse.z;
-  float beat = uAudioPulse.w;
-  float pClamped = min(pulse, 1.2);
-
   // Gently clear top-left HUD clock & date zone without dimming left monitor on dual-monitor spans
   float clockX = vUv.x * (uAspect / 1.778);
   float clockClear = 1.0 - uClockClear * (1.0 - smoothstep(0.0, 0.36, clockX)) * smoothstep(0.42, 0.90, vUv.y) * 0.76;
 
   // Substorm surges running horizontally across the sky
-  float surgeField = 0.0;
   float surgeScale = min(1.35, max(1.0, uAspect / 1.78));
-  for (int i = 0; i < 4; i++) {
-    vec4 sg = uSurges[i];
-    if (sg.w < 0.01) continue;
-    float d = (abs(vUv.x - sg.x) - sg.y * sg.w) * surgeScale;
-    float isMusic = step(0.16, sg.w);
-    float decay = mix(0.68, 1.10, isMusic);
-    float width = mix(0.0065, 0.014, isMusic);
-    float life = exp(-sg.y * decay);
-    surgeField += sg.z * life * exp(-(d * d) / width);
-  }
+  float surgeDist = (abs(vUv.x - uSurge.x) - uSurge.y * 0.13) * surgeScale;
+  float surgeField = uSurge.z * exp(-uSurge.y * 0.68 - surgeDist * surgeDist / 0.0065);
 
   // Smooth curved dome projection + bounded vertical ray flare ensures 100% continuous curtains with zero slicing
   vec2 baseXZ = rd.xz / (rd.y + 0.15);
@@ -140,7 +121,7 @@ void main() {
     float alt = (float(i) + 0.5) * invSteps;
 
     // Gentle upward perspective flare along magnetic-zenith field lines (small step delta << curtain width)
-    vec2 p = pBase * (1.0 + alt * (0.28 + 0.08 * uAct + 0.07 * pClamped)) + vec2(0.04, -0.13) * alt;
+    vec2 p = pBase * (1.0 + alt * (0.28 + 0.08 * uAct + 0.05 * uPulse)) + vec2(0.04, -0.13) * alt;
     p.y *= 0.92;
 
     float d1, d2, d3;
@@ -151,37 +132,37 @@ void main() {
     float rayA = texture(uNoiseTex, pRay * vec2(0.110, 0.010) + vec2(uMotion * 0.006, -uDrift * 0.002)).r;
     float rayB = texture(uNoiseTex, pRay * vec2(0.180, 0.014) - vec2(uMotion * 0.009, 0.0)).b;
     float rayMix = clamp(rayA * 0.48 + rayB * 0.52, 0.0, 1.0);
-    float rayPow = max(1.45, 2.1 - 0.50 * min(shimmer, 1.0));
-    float rays = (0.18 + 0.10 * pClamped) + (1.15 + 0.80 * min(shimmer, 1.2)) * pow(max(0.0, rayMix), rayPow);
+    float rayPow = 2.1 - 0.24 * uShimmer;
+    float rays = (0.18 + 0.07 * uPulse) + (1.15 + 0.26 * uShimmer) * pow(max(0.0, rayMix), rayPow);
 
     // Sharp luminous lower border + graceful fade out below top of starry sky
     float baseEdge = smoothstep(0.0, 0.12, alt);
     float lc = (alt - 0.11) / 0.085;
-    float lowerCrest = (0.68 + 0.46 * pClamped) * exp(-lc * lc);
-    float topStart = 0.55 + 0.12 * clamp(pulse, 0.0, 1.0);
-    float topEnd = 0.94 + 0.05 * clamp(pulse, 0.0, 1.0);
+    float lowerCrest = (0.68 + 0.32 * uPulse) * exp(-lc * lc);
+    float topStart = 0.55 + 0.08 * uPulse;
+    float topEnd = 0.94 + 0.04 * uPulse;
     float topFade = 1.0 - smoothstep(topStart, topEnd, alt);
-    float mainDecay = max(1.55, 2.65 - 0.55 * uAct - 0.42 * pClamped);
-    float upperDecay = max(1.45, 2.15 - 0.40 * min(shimmer, 1.0));
+    float mainDecay = 2.65 - 0.55 * uAct - 0.28 * uPulse;
+    float upperDecay = 2.15 - 0.20 * uShimmer;
     float mainProf = baseEdge * (exp(-alt * mainDecay) + lowerCrest) * topFade;
     float upperProf = smoothstep(0.08, 0.28, alt) * exp(-alt * upperDecay) * topFade;
 
-    float waveBreath = 1.0 + pClamped * 0.18 * sin(p.x * 1.35 - uMotion * 0.45);
+    float waveBreath = 1.0 + uPulse * 0.12 * sin(p.x * 1.35 - uMotion * 0.45);
     float densMain = (d1 * 1.45 + d3 * 0.95) * rays * mainProf;
     float densUpper = d2 * rays * upperProf;
-    float surgeMult = 1.0 + surgeField * mix(1.05, 1.15, min(music, 1.0));
+    float surgeMult = 1.0 + surgeField * 1.05;
     float totalDens = (densMain + densUpper) * waveBreath * surgeMult;
 
     if (totalDens > 0.002) {
       vec3 cLower = vec3(1.18, 0.06, 0.56);
       vec3 cGreen = vec3(0.03, 1.05, 0.40);
       vec3 cTeal  = vec3(0.06, 0.80, 0.72);
-      vec3 cViolet = vec3(0.28, 0.18, 0.88) * (1.0 + 0.30 * min(shimmer, 1.1));
-      vec3 cRuby  = vec3(0.38, 0.05, 0.18) * (1.0 + 0.35 * pClamped);
+      vec3 cViolet = vec3(0.28, 0.18, 0.88) * (1.0 + 0.16 * uShimmer);
+      vec3 cRuby  = vec3(0.38, 0.05, 0.18) * (1.0 + 0.25 * uPulse);
 
       // Keep crimson/magenta nitrogen border vivid along the lower rim on beats/surges, returning cleanly to green above.
-      float pinkMask = 1.0 - smoothstep(0.05, mix(0.22, 0.155, min(music, 1.0)), alt);
-      float pinkBoost = 0.82 * min(beat + pClamped * 0.20, 1.15);
+      float pinkMask = 1.0 - smoothstep(0.05, 0.22, alt);
+      float pinkBoost = 0.62 * uPulse;
       float pinkAmt = (0.14 + 0.60 * uAct + 0.68 * min(surgeField, 1.0) + pinkBoost) * pinkMask;
       vec3 col = mix(cGreen, cTeal, smoothstep(0.22, 0.50, alt));
       col = mix(col, cViolet, smoothstep(0.46, 0.74, alt));
@@ -193,12 +174,11 @@ void main() {
     }
   }
 
-  float pulseGain = (1.0 - 0.34 * music) + 1.02 * pulse;
+  float pulseGain = 1.0 + 0.74 * uPulse;
   float lumScale = uVis * (1.60 + 0.62 * uAct) * pulseGain * horizFade;
   vec3 rgb = accum * lumScale;
   float peak = max(rgb.r, max(rgb.g, rgb.b));
-  float knee = mix(0.52, 0.45, clamp(pulse, 0.0, 1.0));
-  rgb /= (1.0 + peak * knee);
+  rgb /= (1.0 + peak * 0.52);
 
   outCol = vec4(max(rgb, 0.0) / uHdrScale, 1.0);
 }
@@ -332,133 +312,68 @@ void main() {
     return Math.max(geo, music);
   }
 
+  function sampleAudio(bass, mid, high, now) {
+    const gap = now - audioAt;
+    audioAt = now;
+    audioEnergy = 0.50 * bass + 0.35 * mid + 0.15 * high;
+    audioTexture = W.smooth(0.025, 0.35, 0.40 * mid + 0.60 * high);
+    if (gap >= audioTimeoutMs) {
+      lastBass = lastMid = bassRef = midRef = 0;
+    }
+
+    // A hit must rise quickly and stand out against the recent level in its band.
+    const bassRise = Math.min(2 * (bass - lastBass), bass - bassRef);
+    const midRise = Math.min(2 * (mid - lastMid), mid - midRef);
+    const kick = W.smooth(0.025 + 0.12 * bassRef, 0.145 + 0.24 * bassRef, bassRise);
+    const accent = W.smooth(0.024 + 0.16 * midRef, 0.12 + 0.35 * midRef, midRise);
+    const hit = W.clamp(0.8 * kick + 0.4 * accent, 0, 1);
+    if (hit > hitEnvelope(now)) {
+      hitAt = now;
+      hitStrength = hit;
+    }
+
+    const dt = Math.min(gap, audioTimeoutMs) / 1000;
+    bassRef = smoothRate(bassRef, bass, 14, dt);
+    midRef = smoothRate(midRef, mid, 14, dt);
+    lastBass = bass;
+    lastMid = mid;
+  }
+
   function updateActivity(dt, t) {
-    const au = W.audio, on = W.S.audioreact;
-    const react = on ? W.clamp(W.S.audiopulse, 0, 200) / 100 : 0;
-    const active = on && react > 0;
-    const rawBass = au.rawBass !== undefined ? au.rawBass : au.bass;
-    const rawMid = au.rawMid !== undefined ? au.rawMid : (au.mid || au.level);
-    const rawHigh = au.rawHigh !== undefined ? au.rawHigh : (au.high || 0);
-    const instEnergy = active ? (0.50 * rawBass + 0.35 * rawMid + 0.15 * rawHigh) : 0;
-    const hasSound = active && instEnergy > 0.006;
+    const react = W.S.audioreact ? W.clamp(W.S.audiopulse, 0, 200) / 100 : 0;
+    const now = performance.now();
+    const hasSound = react > 0 && now - audioAt < audioTimeoutMs && audioEnergy > 0.006;
+    musicPresence = smoothRate(musicPresence, hasSound ? 1 : 0, hasSound ? 4.5 : (react > 0 ? 0.85 : 4.0), dt);
 
-    musicPresence = smoothRate(musicPresence, hasSound ? 1 : 0, hasSound ? 4.5 : (active ? 0.85 : 4.0), dt);
-    if (musicPresence < 1e-4 && !hasSound) musicPresence = 0;
-    if (hasSound) {
-      const gTarget = Math.max(0.06, instEnergy * 1.15);
-      gainRef = smoothRate(gainRef, gTarget, gTarget > gainRef ? 3.2 : 0.85, dt);
-    } else {
-      gainRef = smoothRate(gainRef, 0.14, 0.15, dt);
-    }
+    if (react === 0) hitStrength = 0;
+    // Evaluate the last hit by age so a short accent survives between render frames.
+    const drive = hitEnvelope(now) * react;
+    pulse = drive / (1 + 0.5 * drive);
+    shimmer = react > 0
+      ? smoothRate(shimmer, hasSound ? Math.min(1, audioTexture * react) : 0, 6, dt)
+      : 0;
 
-    const invGain = Math.min(8.5, 0.52 / Math.max(0.05, gainRef));
-    const nBass = hasSound ? W.clamp(rawBass * invGain, 0, 1.6) : 0;
-    const nMid = hasSound ? W.clamp(rawMid * invGain, 0, 1.6) : 0;
-    const nHigh = hasSound ? W.clamp(rawHigh * invGain, 0, 1.6) : 0;
-
-    const drive = 0.72 * nBass + 0.28 * nMid;
-    driveAvg = smoothRate(driveAvg, drive, hasSound ? (drive > driveAvg ? 1.4 : 3.2) : 4.0, dt);
-    const onset = hasSound ? Math.max(0, drive - driveAvg * 1.03 - 0.025) : 0;
-    const relOnset = hasSound ? onset / Math.max(0.26, driveAvg * 0.70) : 0;
-
-    const beatTarget = W.clamp(onset * 1.8 + relOnset * 0.58, 0, 1.15);
-    beatEnv = smoothRate(beatEnv, beatTarget, beatTarget > beatEnv ? 32.0 : 6.4, dt);
-
-    const rhythmTarget = hasSound ? W.clamp((drive - 0.22) * 0.72, 0, 0.65) : 0;
-    rhythmEnv = smoothRate(rhythmEnv, rhythmTarget, rhythmTarget > rhythmEnv ? 14.0 : 5.0, dt);
-
-    const pulseTarget = W.clamp((beatEnv * 0.84 + rhythmEnv * 0.34) * react * musicPresence, 0, 1.15);
-    pulse = smoothRate(pulse, pulseTarget, pulseTarget > pulse ? 28.0 : 6.8, dt);
-
-    const shimmerTarget = hasSound ? W.clamp((0.40 * nMid + 0.60 * nHigh - 0.12) * 0.95 * react * musicPresence, 0, 1.0) : 0;
-    shimmer = smoothRate(shimmer, shimmerTarget, shimmerTarget > shimmer ? 18.0 : 5.2, dt);
-
-    const bins = au.bins;
-    const poolNorm = (lo, hi) => {
-      if (!hasSound) return 0;
-      let s = 0, p = 0;
-      for (let i = lo; i <= hi; i++) { const v = bins[i]; s += v; if (v > p) p = v; }
-      return W.clamp((0.55 * (s / (hi - lo + 1)) + 0.45 * p) * invGain * react * musicPresence, 0, 1.1);
-    };
-    const tBass = poolNorm(0, 13);
-    const tLowMid = poolNorm(14, 24);
-    const tHiMid = poolNorm(25, 35);
-    const tHigh = poolNorm(36, 55);
-    bBass = smoothRate(bBass, tBass, tBass > bBass ? 24.0 : 6.0, dt);
-    bLowMid = smoothRate(bLowMid, tLowMid, tLowMid > bLowMid ? 20.0 : 5.5, dt);
-    bHiMid = smoothRate(bHiMid, tHiMid, tHiMid > bHiMid ? 18.0 : 5.2, dt);
-    bHigh = smoothRate(bHigh, tHigh, tHigh > bHigh ? 18.0 : 5.2, dt);
-
-    if (!hasSound) {
-      if (musicPresence < 1e-4) musicPresence = 0;
-      if (beatEnv < 1e-5) beatEnv = 0;
-      if (rhythmEnv < 1e-5) rhythmEnv = 0;
-      if (pulse < 1e-5) pulse = 0;
-      if (shimmer < 1e-5) shimmer = 0;
-      if (bBass < 1e-5) bBass = 0;
-      if (bLowMid < 1e-5) bLowMid = 0;
-      if (bHiMid < 1e-5) bHiMid = 0;
-      if (bHigh < 1e-5) bHigh = 0;
-    }
-
-    const beatPulse = W.clamp(beatEnv * react * musicPresence, 0, 1.2);
-    pulseUniform[0] = pulse;
-    pulseUniform[1] = shimmer;
-    pulseUniform[2] = musicPresence * Math.min(1, react);
-    pulseUniform[3] = beatPulse;
-    bandUniform[0] = bBass;
-    bandUniform[1] = bLowMid;
-    bandUniform[2] = bHiMid;
-    bandUniform[3] = bHigh;
-
-    const rawEnergy = active ? W.clamp((instEnergy * invGain * 0.55 + au.level * 1.4) * Math.min(1.2, react), 0, 0.72) : 0;
-    audioAct = smoothRate(audioAct, rawEnergy, rawEnergy > audioAct ? 2.2 : 0.70, dt);
     const natural = 0.28 + 0.16 * Math.sin(t * 0.09) * Math.cos(t * 0.053) + 0.08 * Math.sin(t * 0.21);
-    const target = Math.max(natural, audioAct);
-    act = smoothRate(act, target, target > act ? 2.0 : 0.60, dt);
+    act = smoothRate(act, natural, natural > act ? 2.0 : 0.60, dt);
 
-    const bass = active ? rawBass : 0;
-    bassAvg = smoothRate(bassAvg, bass, 1.5, dt);
-    cooldown -= dt;
-    if (hasSound && cooldown <= 0 && (onset > 0.16 || relOnset > 0.45)) {
-      const centers = [0.26, 0.50, 0.74];
-      const cx = centers[surgeSide % 3] + (Math.random() - 0.5) * 0.16;
-      surgeSide++;
-      surges.push({
-        x: W.clamp(cx, 0.12, 0.88),
-        age: 0,
-        s: W.clamp((0.45 + onset * 1.35) * Math.min(1.35, react), 0.35, 1.25),
-        speed: 0.22,
-        maxAge: 2.8
-      });
-      cooldown = 0.26;
-      if (surges.length > 4) surges.shift();
-    } else if (musicPresence < 0.05 && (nextNaturalSurge -= dt) <= 0) {
+    if (!hasSound && musicPresence < 0.05 && (nextNaturalSurge -= dt) <= 0) {
       nextNaturalSurge = 13 + Math.random() * 14;
-      surges.push({
+      naturalSurge = {
         x: 0.20 + Math.random() * 0.60,
         age: 0,
-        s: 0.42 + Math.random() * 0.28,
-        speed: 0.13,
-        maxAge: 4.2
-      });
-      if (surges.length > 4) surges.shift();
+        strength: 0.42 + Math.random() * 0.28
+      };
     }
-
-    for (const s of surges) s.age += dt;
-    while (surges.length && surges[0].age > (surges[0].maxAge || 4.2)) surges.shift();
-
-    for (let i = 0; i < 4; i++) {
-      const s = surges[i];
-      const o = i * 4;
-      if (s) {
-        surgeUniform[o] = s.x;
-        surgeUniform[o + 1] = s.age;
-        surgeUniform[o + 2] = s.s;
-        surgeUniform[o + 3] = s.speed;
-      } else {
-        surgeUniform[o + 3] = 0;
-      }
+    if (naturalSurge) {
+      naturalSurge.age += dt;
+      if (naturalSurge.age > 4.2) naturalSurge = null;
+    }
+    if (naturalSurge) {
+      surgeUniform[0] = naturalSurge.x;
+      surgeUniform[1] = naturalSurge.age;
+      surgeUniform[2] = naturalSurge.strength * (1 - musicPresence);
+    } else {
+      surgeUniform[2] = 0;
     }
   }
 
@@ -540,19 +455,18 @@ void main() {
     lastVis = env.auroraVis;
     env.auroraAct = act;
     if (auroraActive) {
-      const pMod = (1 - 0.25 * pulseUniform[2]) + 1.15 * pulse;
-      const gScale = vis * (0.55 + 0.55 * act) * pMod;
-      const beatPink = pulseUniform[3] * 0.45;
+      const gScale = vis * (0.55 + 0.55 * act) * (1 + 0.52 * pulse);
+      const beatPink = pulse * 0.35;
       env.auroraGlow = [
         gScale * (0.02 + beatPink * 0.08),
-        gScale * (0.13 + pulse * 0.04),
+        gScale * 0.13,
         gScale * (0.07 + beatPink * 0.05)
       ];
     } else {
       env.auroraGlow = [0, 0, 0];
     }
 
-    motion += dt * (1 + act * 2.2 + pulse * 3.0);
+    motion += dt * (1 + act * 2.2 + pulse * 1.2);
     drift += dt;
 
     const hdrScale = GL.hdrScale();
@@ -573,9 +487,9 @@ void main() {
         uSteps: steps,
         uHdrScale: hdrScale,
         uClockClear: (W.S.showclock && W.S.clockpos === 'tl') ? 1 : 0,
-        uSurges: surgeUniform,
-        uAudioPulse: pulseUniform,
-        uAudioBands: bandUniform
+        uSurge: surgeUniform,
+        uPulse: pulse,
+        uShimmer: shimmer
       });
     }
 
@@ -616,9 +530,10 @@ void main() {
     commit,
     discard,
     resetGL,
+    sampleAudio,
     draw,
     auroraTex: () => (auroraActive && auroraFBO ? auroraFBO.tex : W.GL.blackTex()),
     cloudTex: () => (cloudFBO ? cloudFBO.tex : W.GL.blackTex()),
-    debugState: () => ({ act, pulse, shimmer, musicPresence, gainRef, surges: surges.length, beatEnv, auroraVis: lastVis })
+    debugState: () => ({ act, pulse, shimmer, musicPresence, surges: naturalSurge ? 1 : 0, auroraVis: lastVis })
   };
 })();
