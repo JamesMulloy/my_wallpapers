@@ -12,7 +12,11 @@ W.SkyAurora = (() => {
   const surgeUniform = new Float32Array(3); // x position, age, strength
   const audioTimeoutMs = 250;
   const smoothRate = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-dt * rate));
-  const hitEnvelope = now => hitStrength * Math.exp(-11 * (now - hitAt) / 1000);
+  const hitEnvelope = now => hitStrength * Math.exp(-13 * (now - hitAt) / 1000);
+  const onsetRise = (level, last, recent) => {
+    const floor = 0.035;
+    return Math.min(2 * Math.log((level + floor) / (last + floor)), Math.log((level + floor) / (recent + floor)));
+  };
 
   const FRAG_AURORA = `#version 300 es
 precision highp float;
@@ -70,7 +74,7 @@ void evalCurtains(vec2 p, float alt, float surgeField, float clockClear, out flo
   // Primary sweeping hero curtain curving smoothly across the northern sky with dark sky gaps
   float arcZ = 2.40 - 0.025 * pxClamp + 0.78 * sin(p.x * 0.55 + uDrift * 0.045 + uSeed * 0.13) + 0.36 * cos(p.x * 0.98 - uDrift * 0.06);
   float dist1 = abs((pLat - arcZ) + curl * 0.92);
-  float w1 = 0.15 + 0.085 * alt + 0.03 * uAct + 0.025 * uPulse;
+  float w1 = 0.15 + 0.085 * alt + 0.03 * uAct;
   dMain = exp(-(dist1 * dist1) / (w1 * w1)) * (0.28 + 0.72 * ribbonMod) * (0.36 + 0.64 * clockClear);
 
   // Secondary deeper/higher folding veil with independent S-waves
@@ -82,8 +86,8 @@ void evalCurtains(vec2 p, float alt, float surgeField, float clockClear, out flo
   // Lower drapery brightens on natural surges and musical accents.
   float arc3Z = 1.68 - 0.018 * pxClamp + 0.60 * sin(p.x * 0.68 + uMotion * 0.065 + 3.1);
   float dist3 = abs((pLat - arc3Z) + (curl * 0.78 - wA.y * 0.62));
-  float w3 = 0.14 + 0.065 * alt + 0.025 * uPulse;
-  float subDrive = clamp(uAct + surgeField * 0.80, 0.0, 1.0) + 0.24 * uPulse;
+  float w3 = 0.14 + 0.065 * alt;
+  float subDrive = clamp(uAct + surgeField * 0.80, 0.0, 1.0);
   dSub = exp(-(dist3 * dist3) / (w3 * w3)) * (0.16 + 0.84 * subDrive) * (0.35 + 0.64 * clockClear);
 }
 
@@ -121,7 +125,7 @@ void main() {
     float alt = (float(i) + 0.5) * invSteps;
 
     // Gentle upward perspective flare along magnetic-zenith field lines (small step delta << curtain width)
-    vec2 p = pBase * (1.0 + alt * (0.28 + 0.08 * uAct + 0.05 * uPulse)) + vec2(0.04, -0.13) * alt;
+    vec2 p = pBase * (1.0 + alt * (0.28 + 0.08 * uAct)) + vec2(0.04, -0.13) * alt;
     p.y *= 0.92;
 
     float d1, d2, d3;
@@ -133,36 +137,33 @@ void main() {
     float rayB = texture(uNoiseTex, pRay * vec2(0.180, 0.014) - vec2(uMotion * 0.009, 0.0)).b;
     float rayMix = clamp(rayA * 0.48 + rayB * 0.52, 0.0, 1.0);
     float rayPow = 2.1 - 0.24 * uShimmer;
-    float rays = (0.18 + 0.07 * uPulse) + (1.15 + 0.26 * uShimmer) * pow(max(0.0, rayMix), rayPow);
+    float rays = 0.18 + (1.15 + 0.26 * uShimmer) * pow(max(0.0, rayMix), rayPow);
 
     // Sharp luminous lower border + graceful fade out below top of starry sky
     float baseEdge = smoothstep(0.0, 0.12, alt);
     float lc = (alt - 0.11) / 0.085;
-    float lowerCrest = (0.68 + 0.32 * uPulse) * exp(-lc * lc);
-    float topStart = 0.55 + 0.08 * uPulse;
-    float topEnd = 0.94 + 0.04 * uPulse;
-    float topFade = 1.0 - smoothstep(topStart, topEnd, alt);
-    float mainDecay = 2.65 - 0.55 * uAct - 0.28 * uPulse;
+    float lowerCrest = (0.68 + 0.20 * uPulse) * exp(-lc * lc);
+    float topFade = 1.0 - smoothstep(0.55, 0.94, alt);
+    float mainDecay = 2.65 - 0.55 * uAct;
     float upperDecay = 2.15 - 0.20 * uShimmer;
     float mainProf = baseEdge * (exp(-alt * mainDecay) + lowerCrest) * topFade;
     float upperProf = smoothstep(0.08, 0.28, alt) * exp(-alt * upperDecay) * topFade;
 
-    float waveBreath = 1.0 + uPulse * 0.12 * sin(p.x * 1.35 - uMotion * 0.45);
     float densMain = (d1 * 1.45 + d3 * 0.95) * rays * mainProf;
     float densUpper = d2 * rays * upperProf;
     float surgeMult = 1.0 + surgeField * 1.05;
-    float totalDens = (densMain + densUpper) * waveBreath * surgeMult;
+    float totalDens = (densMain + densUpper) * surgeMult;
 
     if (totalDens > 0.002) {
       vec3 cLower = vec3(1.18, 0.06, 0.56);
       vec3 cGreen = vec3(0.03, 1.05, 0.40);
       vec3 cTeal  = vec3(0.06, 0.80, 0.72);
       vec3 cViolet = vec3(0.28, 0.18, 0.88) * (1.0 + 0.16 * uShimmer);
-      vec3 cRuby  = vec3(0.38, 0.05, 0.18) * (1.0 + 0.25 * uPulse);
+      vec3 cRuby  = vec3(0.38, 0.05, 0.18);
 
       // Keep crimson/magenta nitrogen border vivid along the lower rim on beats/surges, returning cleanly to green above.
       float pinkMask = 1.0 - smoothstep(0.05, 0.22, alt);
-      float pinkBoost = 0.62 * uPulse;
+      float pinkBoost = 0.34 * uPulse;
       float pinkAmt = (0.14 + 0.60 * uAct + 0.68 * min(surgeField, 1.0) + pinkBoost) * pinkMask;
       vec3 col = mix(cGreen, cTeal, smoothstep(0.22, 0.50, alt));
       col = mix(col, cViolet, smoothstep(0.46, 0.74, alt));
@@ -174,7 +175,7 @@ void main() {
     }
   }
 
-  float pulseGain = 1.0 + 0.74 * uPulse;
+  float pulseGain = 1.0 + 0.44 * uPulse;
   float lumScale = uVis * (1.60 + 0.62 * uAct) * pulseGain * horizFade;
   vec3 rgb = accum * lumScale;
   float peak = max(rgb.r, max(rgb.g, rgb.b));
@@ -318,21 +319,25 @@ void main() {
     audioEnergy = 0.50 * bass + 0.35 * mid + 0.15 * high;
     audioTexture = W.smooth(0.025, 0.35, 0.40 * mid + 0.60 * high);
     if (gap >= audioTimeoutMs) {
-      lastBass = lastMid = bassRef = midRef = 0;
+      // Seed from the first packet so joining an already loud section does not trigger a beat.
+      lastBass = bassRef = bass;
+      lastMid = midRef = mid;
+      hitStrength = 0;
+      return;
     }
 
-    // A hit must rise quickly and stand out against the recent level in its band.
-    const bassRise = Math.min(2 * (bass - lastBass), bass - bassRef);
-    const midRise = Math.min(2 * (mid - lastMid), mid - midRef);
-    const kick = W.smooth(0.025 + 0.12 * bassRef, 0.145 + 0.24 * bassRef, bassRise);
-    const accent = W.smooth(0.024 + 0.16 * midRef, 0.12 + 0.35 * midRef, midRise);
+    // Ratios preserve contrast across playback volumes. A minimum rise keeps soft fades from acting like hits.
+    const kick = W.smooth(0.18, 0.74, onsetRise(bass, lastBass, bassRef))
+      * W.smooth(0.020, 0.032, bass - lastBass);
+    const accent = W.smooth(0.24, 0.80, onsetRise(mid, lastMid, midRef))
+      * W.smooth(0.018, 0.048, mid - lastMid);
     const hit = W.clamp(0.8 * kick + 0.4 * accent, 0, 1);
-    if (hit > hitEnvelope(now)) {
+    if (W.S.audioreact && W.S.audiopulse > 0 && hit > hitEnvelope(now)) {
       hitAt = now;
       hitStrength = hit;
     }
 
-    const dt = Math.min(gap, audioTimeoutMs) / 1000;
+    const dt = gap / 1000;
     bassRef = smoothRate(bassRef, bass, 14, dt);
     midRef = smoothRate(midRef, mid, 14, dt);
     lastBass = bass;
@@ -345,10 +350,14 @@ void main() {
     const hasSound = react > 0 && now - audioAt < audioTimeoutMs && audioEnergy > 0.006;
     musicPresence = smoothRate(musicPresence, hasSound ? 1 : 0, hasSound ? 4.5 : (react > 0 ? 0.85 : 4.0), dt);
 
-    if (react === 0) hitStrength = 0;
     // Evaluate the last hit by age so a short accent survives between render frames.
-    const drive = hitEnvelope(now) * react;
-    pulse = drive / (1 + 0.5 * drive);
+    if (react > 0) {
+      const drive = hitEnvelope(now) * react;
+      const target = drive / (1 + 0.5 * drive);
+      pulse = target > pulse ? smoothRate(pulse, target, 48, dt) : target;
+    } else {
+      hitStrength = pulse = 0;
+    }
     shimmer = react > 0
       ? smoothRate(shimmer, hasSound ? Math.min(1, audioTexture * react) : 0, 6, dt)
       : 0;
@@ -455,8 +464,8 @@ void main() {
     lastVis = env.auroraVis;
     env.auroraAct = act;
     if (auroraActive) {
-      const gScale = vis * (0.55 + 0.55 * act) * (1 + 0.52 * pulse);
-      const beatPink = pulse * 0.35;
+      const gScale = vis * (0.55 + 0.55 * act) * (1 + 0.15 * pulse);
+      const beatPink = pulse * 0.20;
       env.auroraGlow = [
         gScale * (0.02 + beatPink * 0.08),
         gScale * 0.13,
@@ -466,7 +475,7 @@ void main() {
       env.auroraGlow = [0, 0, 0];
     }
 
-    motion += dt * (1 + act * 2.2 + pulse * 1.2);
+    motion += dt * (1 + act * 2.2);
     drift += dt;
 
     const hdrScale = GL.hdrScale();

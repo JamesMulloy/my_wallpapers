@@ -186,7 +186,7 @@
     W.SkyAurora.sampleAudio(
       poolBand(rawBins, 0, 13, 0.95, 0.05),
       poolBand(rawBins, 14, 35, 0.85, 0.15),
-      poolBand(rawBins, 36, 55, 0.85, 0.15),
+      poolBand(rawBins, 36, 63, 0.85, 0.15),
       a.lastAt
     );
   }
