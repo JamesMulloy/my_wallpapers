@@ -172,3 +172,16 @@ test('a soft pad fading in from silence stays below a percussion accent', async 
   const peak = Math.max(...samples.map(sample => sample.pulse));
   assert.ok(peak < 0.20, `Soft pad reached pulse ${peak.toFixed(2)}`);
 });
+
+test('a strong audio packet swells over several frames without a sudden jump', async () => {
+  const samples = await replay(100, i => i === 40
+    ? spectrum(0.48, 0.24, 0.10)
+    : spectrum(0.04, 0.03, 0.03), { packetEvery: 2 });
+  const accent = samples.slice(39, 58).map(sample => sample.pulse);
+  const peak = Math.max(...accent);
+  const largestStep = Math.max(...accent.slice(1).map((pulse, i) => Math.abs(pulse - accent[i])));
+  assert.ok(peak > 0.40, `Expected a visible accent, reached ${peak.toFixed(2)}`);
+  assert.ok(largestStep < 0.20, `Pulse jumped by ${largestStep.toFixed(2)} in one frame`);
+  assert.ok(accent[2] < 0.35 * peak, 'the first 17 ms should remain gentle');
+  assert.ok(accent[17] < 0.12 * peak, 'the glow should settle before the next fast beat');
+});

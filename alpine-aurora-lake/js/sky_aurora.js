@@ -5,14 +5,14 @@ W.SkyAurora = (() => {
   let musicPresence = 0, pulse = 0, shimmer = 0;
   let audioAt = -Infinity, audioEnergy = 0, audioTexture = 0;
   let lastBass = 0, lastMid = 0, bassRef = 0, midRef = 0;
-  let hitAt = -Infinity, hitStrength = 0;
   let motion = 0, drift = 0, lastVis = 0;
   let cloudTimer = 0, cloudDirty = true, lastCloudKey = '', auroraActive = false, lastMode = null;
   let naturalSurge = null;
+  const hits = [];
   const surgeUniform = new Float32Array(3); // x position, age, strength
   const audioTimeoutMs = 250;
+  const pulseAttackMs = 70, pulseEndMs = 240;
   const smoothRate = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-dt * rate));
-  const hitEnvelope = now => hitStrength * Math.exp(-13 * (now - hitAt) / 1000);
   const onsetRise = (level, last, recent) => {
     const floor = 0.035;
     return Math.min(2 * Math.log((level + floor) / (last + floor)), Math.log((level + floor) / (recent + floor)));
@@ -322,7 +322,6 @@ void main() {
       // Seed from the first packet so joining an already loud section does not trigger a beat.
       lastBass = bassRef = bass;
       lastMid = midRef = mid;
-      hitStrength = 0;
       return;
     }
 
@@ -332,9 +331,12 @@ void main() {
     const accent = W.smooth(0.24, 0.80, onsetRise(mid, lastMid, midRef))
       * W.smooth(0.018, 0.048, mid - lastMid);
     const hit = W.clamp(0.8 * kick + 0.4 * accent, 0, 1);
-    if (W.S.audioreact && W.S.audiopulse > 0 && hit > hitEnvelope(now)) {
-      hitAt = now;
-      hitStrength = hit;
+    if (W.S.audioreact && W.S.audiopulse > 0 && hit > 0) {
+      while (hits.length && now - hits[0].at >= pulseEndMs) hits.shift();
+      const last = hits[hits.length - 1];
+      if (!last || hit > last.strength * Math.exp(-13 * (now - last.at) / 1000)) {
+        hits.push({ at: now, strength: hit });
+      }
     }
 
     const dt = gap / 1000;
@@ -350,13 +352,21 @@ void main() {
     const hasSound = react > 0 && now - audioAt < audioTimeoutMs && audioEnergy > 0.006;
     musicPresence = smoothRate(musicPresence, hasSound ? 1 : 0, hasSound ? 4.5 : (react > 0 ? 0.85 : 4.0), dt);
 
-    // Evaluate the last hit by age so a short accent survives between render frames.
     if (react > 0) {
-      const drive = hitEnvelope(now) * react;
-      const target = drive / (1 + 0.5 * drive);
-      pulse = target > pulse ? smoothRate(pulse, target, 48, dt) : target;
+      // Each accent eases in and out. Overlapping hits keep the current glow without adding their peaks.
+      let envelope = 0;
+      for (const hit of hits) {
+        const age = now - hit.at;
+        const shape = age < pulseAttackMs
+          ? W.smooth(0, pulseAttackMs, age)
+          : 1 - W.smooth(pulseAttackMs, pulseEndMs, age);
+        envelope = Math.max(envelope, hit.strength * shape);
+      }
+      const drive = 0.70 * envelope * react;
+      pulse = drive / (1 + 0.5 * drive);
     } else {
-      hitStrength = pulse = 0;
+      hits.length = 0;
+      pulse = 0;
     }
     shimmer = react > 0
       ? smoothRate(shimmer, hasSound ? Math.min(1, audioTexture * react) : 0, 6, dt)
