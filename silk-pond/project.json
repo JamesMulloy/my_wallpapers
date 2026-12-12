@@ -1,0 +1,44 @@
+{
+  "contentrating": "Everyone",
+  "description": "A school of ornamental koi winds through reflected light beneath water lilies.",
+  "file": "index.html",
+  "tags": [
+    "Nature",
+    "Relaxing",
+    "Animal"
+  ],
+  "title": "Silk Pond",
+  "type": "web",
+  "general": {
+    "properties": {
+      "speed": {
+        "order": 10,
+        "text": "Motion speed (%)",
+        "type": "slider",
+        "min": 10,
+        "max": 200,
+        "value": 100
+      },
+      "koi": {
+        "order": 20,
+        "text": "Koi",
+        "type": "slider",
+        "min": 1,
+        "max": 5,
+        "value": 5
+      },
+      "lilies": {
+        "order": 30,
+        "text": "Water lilies",
+        "type": "bool",
+        "value": true
+      },
+      "ripples": {
+        "order": 40,
+        "text": "Raindrop rings",
+        "type": "bool",
+        "value": true
+      }
+    }
+  }
+}

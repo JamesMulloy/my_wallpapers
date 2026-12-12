@@ -1,0 +1,63 @@
+{
+  "contentrating": "Everyone",
+  "description": "Fog drifts between forested ridges while a flock circles above the valley.",
+  "file": "index.html",
+  "tags": [
+    "Nature",
+    "Relaxing"
+  ],
+  "title": "Cedar Veil",
+  "type": "web",
+  "general": {
+    "properties": {
+      "palette": {
+        "order": 100,
+        "text": "Palette",
+        "type": "combo",
+        "value": "morning",
+        "options": [
+          {
+            "label": "Jade dawn",
+            "value": "morning"
+          },
+          {
+            "label": "Autumn light",
+            "value": "ember"
+          },
+          {
+            "label": "Moonlit blue",
+            "value": "night"
+          }
+        ]
+      },
+      "speed": {
+        "order": 110,
+        "text": "Motion speed (%)",
+        "type": "slider",
+        "min": 10,
+        "max": 200,
+        "value": 100,
+        "fraction": false,
+        "editable": true
+      },
+      "birds": {
+        "order": 120,
+        "text": "Birds",
+        "type": "bool",
+        "value": true
+      },
+      "mist": {
+        "order": 130,
+        "text": "Drifting mist",
+        "type": "bool",
+        "value": true
+      },
+      "motes": {
+        "order": 140,
+        "text": "Floating lights",
+        "type": "bool",
+        "value": true
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "contentrating": "Everyone",
+  "description": "A slowly turning bloom of luminous filaments. Let the bass open the petals and the high notes brighten their tips.",
+  "file": "index.html",
+  "tags": ["Abstract", "Audio responsive"],
+  "title": "Signal Garden",
+  "type": "web",
+  "general": {
+    "supportsaudioprocessing": true,
+    "properties": {
+      "palette": {
+        "order": 100, "text": "Spectrum", "type": "combo", "value": "ultraviolet",
+        "options": [
+          { "label": "Ultraviolet", "value": "ultraviolet" },
+          { "label": "Fire coral", "value": "coral" },
+          { "label": "Bioluminescence", "value": "bio" }
+        ]
+      },
+      "petals": { "order": 110, "text": "Petals", "type": "slider", "min": 3, "max": 8, "value": 5 },
+      "speed": { "order": 120, "text": "Rotation speed (%)", "type": "slider", "min": 0, "max": 200, "value": 75 },
+      "reactive": { "order": 130, "text": "React to music", "type": "bool", "value": false },
+      "quality": {
+        "order": 140, "text": "Quality", "type": "combo", "value": "medium",
+        "options": [
+          { "label": "Low", "value": "low" },
+          { "label": "Balanced", "value": "medium" },
+          { "label": "High", "value": "high" }
+        ]
+      }
+    }
+  }
+}

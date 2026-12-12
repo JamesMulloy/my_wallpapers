@@ -1,0 +1,30 @@
+{
+  "contentrating": "Everyone",
+  "description": "Layers of iridescent silk shift in the light. Choose the fabric tones, sheen and pace.",
+  "file": "index.html",
+  "tags": ["Abstract", "Relaxing"],
+  "title": "Opal Fold",
+  "type": "web",
+  "general": {
+    "properties": {
+      "palette": {
+        "order": 100, "text": "Silk", "type": "combo", "value": "pearl",
+        "options": [
+          { "label": "Mother of pearl", "value": "pearl" },
+          { "label": "Rose quartz", "value": "rose" },
+          { "label": "Sea glass", "value": "sea" }
+        ]
+      },
+      "sheen": { "order": 110, "text": "Sheen", "type": "slider", "min": 0, "max": 100, "value": 75 },
+      "speed": { "order": 120, "text": "Flow speed (%)", "type": "slider", "min": 0, "max": 200, "value": 75 },
+      "quality": {
+        "order": 130, "text": "Quality", "type": "combo", "value": "medium",
+        "options": [
+          { "label": "Low", "value": "low" },
+          { "label": "Balanced", "value": "medium" },
+          { "label": "High", "value": "high" }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,84 @@
+// Each poster is self-contained. Paint the illustration once, then animate a transparent layer above it.
+function poster(settings, compose) {
+  const base = document.getElementById('print'), top = document.getElementById('motion');
+  const art = base.getContext('2d', { alpha: false }), motion = top.getContext('2d');
+  let seed = 0;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 251;
+  const ink = tile.getContext('2d'), specks = ink.createImageData(251, 251);
+  for (let i = 0; i < specks.data.length; i += 4) {
+    specks.data[i] = specks.data[i+1] = specks.data[i+2] = random() * 255;
+    specks.data[i+3] = 255;
+  }
+  ink.putImageData(specks, 0, 0);
+
+
+  for (const [key, value] of new URLSearchParams(location.search)) {
+    if (!Object.hasOwn(settings, key)) continue;
+    if (typeof settings[key] === 'boolean') settings[key] = value === 'true' || value === '1';
+    else if (Number.isFinite(+value)) settings[key] = +value;
+  }
+
+  let draw, id = 0, timer, paused = false, fps = 30, t = 0, last = 0, next = 0, dirty = true;
+  function schedule() {
+    if (!id && !document.hidden && (dirty || !paused)) id = requestAnimationFrame(frame);
+  }
+  function rebuild() {
+    // Allow two 1440p displays at native resolution within a single 4K frame's pixel budget.
+    const limit = innerWidth >= 2.8 * innerHeight
+      ? Math.min(8192 / innerWidth, Math.sqrt(3840 * 2160 / (innerWidth * innerHeight)))
+      : 4320 / Math.max(innerWidth, innerHeight);
+    const scale = Math.min(devicePixelRatio || 1, limit);
+    base.width = top.width = Math.max(1, Math.round(innerWidth * scale));
+    base.height = top.height = Math.max(1, Math.round(innerHeight * scale));
+    const unit = base.height / 1000;
+    for (const ctx of [art, motion]) ctx.setTransform(unit, 0, 0, unit, 0, 0);
+    seed = 42;
+    draw = compose(art, motion, base.width / unit, random, settings);
+    // Bake the paper grain into the still image so it costs no blending on animation frames.
+    art.save();
+    art.resetTransform();
+    art.fillStyle = art.createPattern(tile, 'repeat');
+    art.globalCompositeOperation = 'soft-light';
+    art.globalAlpha = .09;
+    art.fillRect(0, 0, base.width, base.height);
+    art.restore();
+    dirty = true;
+    schedule();
+  }
+  function frame(now) {
+    id = 0;
+    const step = 1000 / fps;
+    if (dirty || now >= next - step * .25) {
+      if (last && !paused) t += Math.min(100, now - last) * settings.speed / 100000;
+      last = now;
+      next = Math.max(next + step, now + .5 * step);
+      if (dirty) next = now + step;
+      motion.clearRect(0, 0, top.width * 1000 / top.height, 1000);
+      draw(t);
+      dirty = false;
+    }
+    schedule();
+  }
+  window.wallpaperPropertyListener = {
+    applyUserProperties(props) {
+      for (const key of Object.keys(settings)) if (props[key]) settings[key] = props[key].value;
+      dirty = true;
+      schedule();
+    },
+    applyGeneralProperties(props) {
+      if (props.fps > 0) { fps = props.fps; next = 0; }
+    },
+    setPaused(value) {
+      paused = value;
+      last = next = 0;
+      if (paused && !dirty && id) { cancelAnimationFrame(id); id = 0; }
+      schedule();
+    }
+  };
+  addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(rebuild, 140); });
+  for (const canvas of [base, top]) canvas.addEventListener('contextrestored', rebuild);
+  document.addEventListener('visibilitychange', () => { last = next = 0; schedule(); });
+  rebuild();
+}

@@ -1,0 +1,63 @@
+{
+  "contentrating": "Everyone",
+  "description": "An endless drive through neon mountain passes beneath a striped sun.",
+  "file": "index.html",
+  "tags": [
+    "Retro",
+    "Sci-Fi"
+  ],
+  "title": "Midnight Run",
+  "type": "web",
+  "general": {
+    "properties": {
+      "palette": {
+        "order": 100,
+        "text": "Palette",
+        "type": "combo",
+        "value": "sunset",
+        "options": [
+          {
+            "label": "Miami sunset",
+            "value": "sunset"
+          },
+          {
+            "label": "Electric ice",
+            "value": "ice"
+          },
+          {
+            "label": "Solar flare",
+            "value": "lava"
+          }
+        ]
+      },
+      "speed": {
+        "order": 110,
+        "text": "Motion speed (%)",
+        "type": "slider",
+        "min": 10,
+        "max": 200,
+        "value": 100,
+        "fraction": false,
+        "editable": true
+      },
+      "stars": {
+        "order": 120,
+        "text": "Twinkling stars",
+        "type": "bool",
+        "value": true
+      },
+      "pylons": {
+        "order": 130,
+        "text": "Roadside lights",
+        "type": "bool",
+        "value": true
+      },
+      "grid": {
+        "order": 140,
+        "text": "Laser grid",
+        "type": "bool",
+        "value": true
+      }
+    }
+  }
+}

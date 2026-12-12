@@ -1,0 +1,15 @@
+{
+  "title": "Tidal Beacon",
+  "description": "The last light of dusk over a lighthouse on a rocky headland. Gulls ride the wind as the lantern sweeps the water.",
+  "type": "web",
+  "file": "index.html",
+  "contentrating": "Everyone",
+  "tags": ["Nature", "Ocean", "Landscape", "Relaxing"],
+  "general": {
+    "properties": {
+      "beam": { "order": 100, "type": "slider", "text": "Beacon brightness (%)", "value": 80, "min": 0, "max": 100 },
+      "flock": { "order": 110, "type": "bool", "text": "Seabirds", "value": true },
+      "speed": { "order": 120, "type": "slider", "text": "Motion speed (%)", "value": 100, "min": 10, "max": 200 }
+    }
+  }
+}

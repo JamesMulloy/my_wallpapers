@@ -1,0 +1,44 @@
+{
+  "contentrating": "Everyone",
+  "description": "A drifting bloom of bioluminescent jellyfish in shafts of ocean light.",
+  "file": "index.html",
+  "tags": [
+    "Nature",
+    "Relaxing",
+    "Animal"
+  ],
+  "title": "Abyssal Bloom",
+  "type": "web",
+  "general": {
+    "properties": {
+      "speed": {
+        "order": 10,
+        "text": "Motion speed (%)",
+        "type": "slider",
+        "min": 10,
+        "max": 200,
+        "value": 100
+      },
+      "shoal": {
+        "order": 20,
+        "text": "Distant jellyfish",
+        "type": "bool",
+        "value": true
+      },
+      "plankton": {
+        "order": 30,
+        "text": "Glowing plankton",
+        "type": "bool",
+        "value": true
+      },
+      "glow": {
+        "order": 40,
+        "text": "Bioluminescence (%)",
+        "type": "slider",
+        "min": 20,
+        "max": 150,
+        "value": 100
+      }
+    }
+  }
+}

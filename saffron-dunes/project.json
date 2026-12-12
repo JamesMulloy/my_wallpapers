@@ -1,0 +1,15 @@
+{
+  "title": "Saffron Dunes",
+  "description": "A camel caravan follows a sunlit ridge. Fine sand blows past distant sandstone mesas under a pale desert sun.",
+  "type": "web",
+  "file": "index.html",
+  "contentrating": "Everyone",
+  "tags": ["Nature", "Desert", "Landscape", "Relaxing"],
+  "general": {
+    "properties": {
+      "caravan": { "order": 100, "type": "bool", "text": "Camel caravan", "value": true },
+      "wind": { "order": 110, "type": "slider", "text": "Windblown sand (%)", "value": 75, "min": 0, "max": 100 },
+      "speed": { "order": 120, "type": "slider", "text": "Motion speed (%)", "value": 100, "min": 10, "max": 200 }
+    }
+  }
+}
