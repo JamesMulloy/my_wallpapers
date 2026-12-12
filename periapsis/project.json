@@ -1,0 +1,27 @@
+{
+  "title": "Periapsis",
+  "description": "An orbital tug skims a belt of shattered moons during totality. One continuous flight across two side-by-side displays, with a closer formation on one screen.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Sci-Fi", "Space", "Relaxing"],
+  "general": {
+    "supportsaudioprocessing": false,
+    "properties": {
+      "bezel": {"order": 10, "type": "slider", "text": "Combined center bezel (px, span only)", "min": 0, "max": 200, "value": 0, "fraction": false, "editable": true},
+      "parallax": {"order": 20, "type": "slider", "text": "Mouse parallax", "min": 0, "max": 100, "value": 60, "fraction": false},
+      "speed": {"order": 30, "type": "slider", "text": "Flight speed (%)", "min": 0, "max": 200, "value": 100, "fraction": false},
+      "eclipse": {"order": 35, "type": "bool", "text": "Cycle through totality", "value": true},
+      "debris": {"order": 40, "type": "bool", "text": "Asteroid belt", "value": true},
+      "escorts": {"order": 50, "type": "bool", "text": "Escort flights", "value": true},
+      "thrust": {"order": 60, "type": "slider", "text": "Ion drive glow (%)", "min": 0, "max": 125, "value": 85, "fraction": false},
+      "brightness": {"order": 70, "type": "slider", "text": "Brightness (%)", "min": 25, "max": 100, "value": 100, "fraction": false},
+      "quality": {"order": 80, "type": "combo", "text": "Resolution", "value": "medium", "options": [
+        {"label": "Economy (2 MP)", "value": "low"},
+        {"label": "Dual HD (4.2 MP)", "value": "medium"},
+        {"label": "Dual QHD / 4K (8.5 MP)", "value": "high"}
+      ]}
+    }
+  }
+}
