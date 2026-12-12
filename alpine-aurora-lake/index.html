@@ -7,26 +7,7 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #04060d; }
   canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
-  #hud {
-    position: fixed; z-index: 2; pointer-events: none;
-    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-    color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.62), 0 1px 4px rgba(0,0,0,.68);
-    transition: opacity 1s, color 4s;
-  }
-  #hud.tl { top: 5vh; left: clamp(24px, 3.5vw, 96px); text-align: left; }
-  #hud.tr { top: 5vh; right: clamp(24px, 3.5vw, 96px); text-align: right; }
-  #hud.bl { bottom: 35vh; left: clamp(24px, 3.5vw, 96px); text-align: left; }
-  #hud.br { bottom: 35vh; right: clamp(24px, 3.5vw, 96px); text-align: right; }
-  #hud.c  { top: 12vh; left: 50vw; transform: translateX(-50%); width: max-content; text-align: center; }
-  #hud.cl { top: 10vh; left: 25vw; transform: translateX(-50%); width: max-content; text-align: center; }
-  #hud.cr { top: 10vh; left: 75vw; transform: translateX(-50%); width: max-content; text-align: center; }
-  #hud.hidden { opacity: 0; }
-  #time { font-size: calc(clamp(44px, min(7.5vw, 12.8vh), 150px) * var(--hud-scale, 1)); font-weight: 200; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
-  #time small { font-size: .32em; font-weight: 300; margin-left: .25em; opacity: .85; letter-spacing: .05em; }
-  #date { font-size: calc(clamp(13px, min(1.3vw, 2.25vh), 25px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .94; margin-top: .55em; white-space: pre; text-shadow: 0 1px 6px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.75); }
-  #info { font-size: calc(clamp(11px, min(0.95vw, 1.65vh), 18px) * var(--hud-scale, 1)); font-weight: 300; letter-spacing: .02em; opacity: .78; margin-top: .45em; white-space: pre; text-shadow: 0 1px 6px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.75); }
-  #info.hidden { display: none; }
-  /* AI usage box (js/usage.js). Same type as the clock, on a faint frosted panel so it reads over sky and aurora. */
+  /* AI usage box (js/usage.js). A faint frosted panel keeps it readable over the sky and aurora. */
   #usage {
     position: fixed; z-index: 2; pointer-events: none;
     font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-weight: 300;
@@ -70,11 +51,6 @@
 <body>
 <canvas id="c"></canvas>
 <div id="fallback"></div>
-<div id="hud" class="tl">
-  <div id="time">--:--</div>
-  <div id="date"></div>
-  <div id="info"></div>
-</div>
 <div id="usage" class="hidden tr"></div>
 <script src="js/util.js"></script>
 <script src="js/gl.js"></script>
@@ -82,7 +58,6 @@
 <script src="js/sky_aurora.js"></script>
 <script src="js/life.js"></script>
 <script src="js/compose.js"></script>
-<script src="js/hud.js"></script>
 <script src="js/main.js"></script>
 <script src="js/usage.js"></script>
 <script>W.Usage.init();</script>

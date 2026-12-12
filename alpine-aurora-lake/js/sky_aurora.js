@@ -34,7 +34,6 @@ uniform float uAct;
 uniform float uSeed;
 uniform int uSteps;
 uniform float uHdrScale;
-uniform float uClockClear;
 uniform vec3 uSurge;
 uniform float uPulse;
 uniform float uShimmer;
@@ -58,7 +57,7 @@ float triNoise2(vec2 p) {
 }
 
 // Evaluate 3D curtain ribbon density at 2D shell projection p and normalized altitude alt (0..1).
-void evalCurtains(vec2 p, float alt, float surgeField, float clockClear, out float dMain, out float dUpper, out float dSub) {
+void evalCurtains(vec2 p, float alt, float surgeField, out float dMain, out float dUpper, out float dSub) {
   // uNoiseTex contains 16 periodic cells per UV 1.0; small multipliers yield broad silky bends.
   vec2 wA = texture(uNoiseTex, p * 0.018 + vec2(uDrift * 0.004, -uDrift * 0.002)).rg - 0.5;
   vec2 wB = texture(uNoiseTex, p * 0.040 - vec2(uMotion * 0.006, uDrift * 0.003)).rg - 0.5;
@@ -75,7 +74,7 @@ void evalCurtains(vec2 p, float alt, float surgeField, float clockClear, out flo
   float arcZ = 2.40 - 0.025 * pxClamp + 0.78 * sin(p.x * 0.55 + uDrift * 0.045 + uSeed * 0.13) + 0.36 * cos(p.x * 0.98 - uDrift * 0.06);
   float dist1 = abs((pLat - arcZ) + curl * 0.92);
   float w1 = 0.15 + 0.085 * alt + 0.03 * uAct;
-  dMain = exp(-(dist1 * dist1) / (w1 * w1)) * (0.28 + 0.72 * ribbonMod) * (0.36 + 0.64 * clockClear);
+  dMain = exp(-(dist1 * dist1) / (w1 * w1)) * (0.28 + 0.72 * ribbonMod);
 
   // Secondary deeper/higher folding veil with independent S-waves
   float arc2Z = 3.55 - 0.022 * pxClamp + 0.88 * cos(p.x * 0.40 - uDrift * 0.032 + 1.7 + uSeed * 0.21);
@@ -88,7 +87,7 @@ void evalCurtains(vec2 p, float alt, float surgeField, float clockClear, out flo
   float dist3 = abs((pLat - arc3Z) + (curl * 0.78 - wA.y * 0.62));
   float w3 = 0.14 + 0.065 * alt;
   float subDrive = clamp(uAct + surgeField * 0.80, 0.0, 1.0);
-  dSub = exp(-(dist3 * dist3) / (w3 * w3)) * (0.16 + 0.84 * subDrive) * (0.35 + 0.64 * clockClear);
+  dSub = exp(-(dist3 * dist3) / (w3 * w3)) * (0.16 + 0.84 * subDrive) * 0.99;
 }
 
 void main() {
@@ -104,10 +103,6 @@ void main() {
     outCol = vec4(0.0);
     return;
   }
-
-  // Gently clear top-left HUD clock & date zone without dimming left monitor on dual-monitor spans
-  float clockX = vUv.x * (uAspect / 1.778);
-  float clockClear = 1.0 - uClockClear * (1.0 - smoothstep(0.0, 0.36, clockX)) * smoothstep(0.42, 0.90, vUv.y) * 0.76;
 
   // Substorm surges running horizontally across the sky
   float surgeScale = min(1.35, max(1.0, uAspect / 1.78));
@@ -129,7 +124,7 @@ void main() {
     p.y *= 0.92;
 
     float d1, d2, d3;
-    evalCurtains(p, alt, surgeField, clockClear, d1, d2, d3);
+    evalCurtains(p, alt, surgeField, d1, d2, d3);
 
     // Crisp field-line vertical auroral rays (uNoiseTex.b has period 32; minimal flare preserves curtain pillars)
     vec2 pRay = pBase * (1.0 + alt * 0.06);
@@ -505,7 +500,6 @@ void main() {
         uSeed: seed,
         uSteps: steps,
         uHdrScale: hdrScale,
-        uClockClear: (W.S.showclock && W.S.clockpos === 'tl') ? 1 : 0,
         uSurge: surgeUniform,
         uPulse: pulse,
         uShimmer: shimmer

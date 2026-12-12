@@ -28,7 +28,6 @@
     W.Life.update(env, t, dt);
     W.SkyAurora.draw(env, t, dt);
     W.Compose.draw(env, t, dt);
-    W.HUD.update(env);
   }
   W.renderFrame = renderOne;
 
@@ -87,7 +86,6 @@
 
       const fb = document.getElementById('fallback');
       if (fb) fb.style.display = 'none';
-      W.HUD.reset();
       ready = true;
       W.building = false;
       // Draw immediately in the same synchronous turn as canvas resize & resource swap.
@@ -135,16 +133,12 @@
       for (const k in p) {
         if (!(k in W.S)) continue;
         W.S[k] = p[k].value;
-        if (k === 'clockpos') W.HUD.presetChanged(p[k].value);
         if (k === 'seed' || k === 'quality') rebuild = true;
         if (k === 'timemode' || k === 'timespeed') W.simStart = Date.now();
       }
       if (rebuild) rebuildSoon(500);
       else if (!ready && !W.building) rebuildSoon(0);
-      else {
-        W.HUD.reset();
-        if (ready && !W.GL.isLost()) renderOne(1 / 60);
-      }
+      else renderOne(1 / 60);
     },
     applyGeneralProperties(p) { if (p.fps) W.S.fps = p.fps; },
     setPaused(paused) {

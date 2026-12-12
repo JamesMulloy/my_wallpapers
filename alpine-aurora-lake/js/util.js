@@ -7,7 +7,6 @@ W.S = {
   weather: 'auto', fireworks: 'holidays', seasonal: true, season: 'auto',
   aurora: 'always', auroraintensity: 110, fireflies: true,
   wildlife: 60, shootingstars: true, audioreact: true, audiopulse: 100, parallax: true, parallaxamount: 100,
-  showclock: true, use24h: false, infodetail: 'sun', clockpos: 'tl', clocksize: 100,
   showusage: true, usagepos: 'tr',
   seed: 42, quality: 'high', fps: 60
 };
@@ -111,7 +110,6 @@ W.moonPhase = date => {
   const p = ((jd - 2451550.1) / 29.530588853) % 1;
   return p < 0 ? p + 1 : p;
 };
-W.phaseName = p => ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'][Math.round(p * 8) % 8];
 
 W.simStart = Date.now();
 W.simNow = () => {

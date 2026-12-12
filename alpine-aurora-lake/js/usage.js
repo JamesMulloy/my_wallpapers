@@ -13,7 +13,7 @@ W.Usage = (() => {
   ];
   let data = null, box = null;
 
-  // Drag the box anywhere with the left button, like the clock. The box ignores the pointer (desktop input only
+  // Drag the box anywhere with the left button. The box ignores the pointer (desktop input only
   // arrives as forwarded events), so the listeners sit on the window and test its bounds. The spot is kept as
   // fractions of the screen and remembers which "AI usage position" preset it replaced; picking another preset
   // clears it.

@@ -43,8 +43,7 @@ async function wallpaper(fps = 60) {
     },
     Terrain: scene,
     Life: { ...scene, update: noop },
-    Compose: { ...scene, draw: env => { glow = env.auroraGlow[1]; } },
-    HUD: { reset: noop, update: noop }
+    Compose: { ...scene, draw: env => { glow = env.auroraGlow[1]; } }
   });
   W.S.fps = fps;
   scripts[1].runInContext(context);
