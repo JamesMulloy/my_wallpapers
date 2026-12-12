@@ -8,15 +8,40 @@
     html, body, .view, canvas, #shade { position: absolute; inset: 0; overflow: hidden; margin: 0 }
     html { background: #000 }
     body { background: #081629; user-select: none }
-    img { position: absolute; top: 0; left: 0; pointer-events: none }
+    .painting { position: absolute; will-change: transform }
+    img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+    /* The detail plates share a 2172 x 724 coordinate system with the effects.
+       Crossfade inside their 66-unit overlaps, away from the bright lanterns. */
+    .detail {
+      width: calc(100% * 768 / 2172);
+      height: calc(100% * 512 / 724);
+      top: calc(100% * 95 / 724);
+      mask-image: linear-gradient(to right, transparent, black 7%);
+    }
+    .gate { top: calc(100% * 105 / 724); mask-image: none }
+    .bridge { left: calc(100% * 702 / 2172) }
+    .temple { left: calc(100% * 1404 / 2172) }
+    /* Each outer tile packs sky above the valley floor. Fade into the central
+       painting well before the cut halfway through the source texture. */
+    .rim { width: 50%; height: 50%; mask-image: linear-gradient(black 30%, transparent 42%) }
+    .east { left: 50% }
+    .floor { top: 50%; mask-image: linear-gradient(transparent 55%, black 65%) }
     canvas { width: 100%; height: 100%; pointer-events: none }
     #shade { background: linear-gradient(#03102a26, transparent 26%, transparent 72%, #01092052),
       radial-gradient(ellipse at center, transparent 52%, #06091c44 105%); pointer-events: none }
   </style>
 </head>
 <body>
-  <div class="view"><img src="valley.png" alt="A moonlit bridge leading from a torii gate to a mountain temple"></div>
-  <div class="view" hidden><img src="valley.png" alt=""></div>
+  <div class="view"><div class="painting">
+    <img class="detail gate" src="gate.png" alt="">
+    <img class="detail bridge" src="bridge.png" alt="A moonlit bridge leading from a torii gate to a mountain temple">
+    <img class="detail temple" src="temple.png" alt="">
+    <img class="rim" src="west.png" alt="">
+    <img class="rim east" src="east.png" alt="">
+    <img class="rim floor" src="west.png" alt="">
+    <img class="rim east floor" src="east.png" alt="">
+  </div></div>
+  <div class="view" hidden></div>
   <canvas aria-hidden="true"></canvas>
   <div id="shade"></div>
   <script src="js/renderer.js"></script>

@@ -18,6 +18,7 @@
         ]
       },
       "bezel": { "order": 20, "text": "Combined center bezel (pixels)", "type": "slider", "min": 0, "max": 180, "value": 0, "editable": true, "condition": "layout.value == 'auto'" },
+      "parallax": { "order": 25, "text": "Mouse parallax (%)", "type": "slider", "min": 0, "max": 100, "value": 65 },
       "lanterns": { "order": 30, "text": "Sky lanterns", "type": "slider", "min": 0, "max": 60, "value": 34 },
       "traveler": { "order": 40, "text": "Traveler on the bridge", "type": "bool", "value": true },
       "birds": { "order": 50, "text": "Migrating cranes", "type": "bool", "value": true },

@@ -67,7 +67,7 @@ function createScene(renderer) {
     [946,649,261,56,.14], [1200,651,243,67,-.12], [1443,667,215,57,-.07],
     [1727,672,233,48,-.21], [393,647,207,42,-.18], [1174,711,228,52,.06]
   ].map(([x,y,w,h,angle],i) => ({x,y,w,h,angle,wind:[i*7.2, i*24.51, .16+random()*.17]}));
-  function valley(t, amount) {
+  function valley(t, amount, view) {
     for (const {path,flow} of falls) {
       const top = path[0][1], height = path[path.length-1][1] - top;
       for (let i = 1; i < path.length; i++) {
@@ -76,7 +76,8 @@ function createScene(renderer) {
       }
     }
     if (amount) for (const {x,y,w,h,angle,wind} of mist) {
-      sprite(x, y+4*sin(.21*t+x), w, h, wind, amount*(y>530 ? .006 : .0046), 2, angle);
+      const depth = y>530 ? .55 : -.36;
+      sprite(x-depth*view.dx, y-depth*view.dy+4*sin(.21*t+x), w, h, wind, amount*(y>530 ? .006 : .0046), 2, angle);
     }
   }
 
@@ -87,15 +88,16 @@ function createScene(renderer) {
     period:41+random()*39, wind:random(), spread:random(), heat:[1,0,0]
   })).sort((a,b) => a.depth-b.depth);
 
-  function festival(t, count) {
+  function festival(t, count, view) {
     for (const l of lanterns) {
       if (l.id >= count) continue;
       const {id,gate,garden,depth,period,wind,spread,heat} = l;
       const p = fract(t/period + l.phase);
       const breeze = sin(.32*t + id*7);
-      const x = (gate ? 415 : garden ? 1930 : 1480) + (spread-.5)*235
+      const near = (depth*2.2 - .42)*min(1, 3*p);
+      const x = (gate ? 415 : garden ? 1930 : 1480) + (spread-.5)*235 - view.dx*near
         - (gate ? 248 : garden ? 195 : 510+wind*490)*p + (20+wind*50)*sin(5.2*p) + 8*breeze;
-      const y = (garden ? 380 : 461) - 537*p + 20*sin(id*3) + 3*cos(t*.64+id);
+      const y = (garden ? 380 : 461) - 537*p + 20*sin(id*3) + 3*cos(t*.64+id) - view.dy*near;
       const r = 1.6 + (1.35+depth*(garden ? 5 : 12)) * (.45 + 1.1*p);
       const a = fade(p,.09) * (.78 + .22*depth);
       const tilt = -.13 + .14*sin(.76*t + id) + .07*breeze;
@@ -114,11 +116,11 @@ function createScene(renderer) {
   const sparks = Array.from({length: 156}, () => ({
     x: random()*2250, p: random(), speed: .03 + random()*.059, size: .8+random()*2.1
   }));
-  function fireflies(t) {
+  function fireflies(t, view) {
     for (const {x,p,speed,size} of sparks) {
       const life = fract(t*speed + p);
-      const xx = x - 88*life + 14*sin(t*.72+x);
-      const yy = 724 - 301*life + 25*sin(x) + 8*cos(t*.85+x);
+      const xx = x - 88*life + 14*sin(t*.72+x) - view.dx*size*.58;
+      const yy = 724 - 301*life + 25*sin(x) + 8*cos(t*.85+x) - view.dy*size*.58;
       const a = fade(life,.27)*(.56+.43*sin(x+t*1.71));
       sprite(xx, yy, size*4, size*4, gold, a*.35);
       sprite(xx, yy, size, size, flame, a);
@@ -127,13 +129,13 @@ function createScene(renderer) {
 
   // A short flock followed by a long stretch of clear sky. Project two hinged
   // wing sections per side, with the wrists trailing the shoulder stroke.
-  function flock(t) {
+  function flock(t, view) {
     const p = fract(t/81 + .376);
     if (p > .70) return;
     for (let i = 0; i < 9; i++) {
       const side = i%2 ? 1 : -1;
-      const x = 1780 - p*3450 + i*28 + sin(i*3)*10;
-      const y = 227 + 42*sin(x*.0048) + side*i*8.2 + 6*sin(i*4+t*.6);
+      const x = 1780 - p*3450 + i*28 + sin(i*3)*10 + view.dx*.48;
+      const y = 227 + 42*sin(x*.0048) + side*i*8.2 + 6*sin(i*4+t*.6) + view.dy*.48;
       const a = clamp((1550-x)/175)*clamp((x-150)/170)*.96;
       if (!a) continue;
       const s = .71 + .18*cos(i*5) + .31*cos((x-475)*.004);
@@ -243,12 +245,12 @@ function createScene(renderer) {
     x: i%3 ? random()*2320 : 2150+random()*235, p: random(), s: 2.4+random()**2*9,
     rate: random()*.8+.7, color:[0,0,0]
   }));
-  function autumn(t) {
+  function autumn(t, view) {
     for (const {x,p,s,rate,color} of leaves) {
       const f = fract(p + t*(.023+s*.0028)*rate);
       const sway = t*rate*1.46 + x;
-      const cx = x - 396*f + sin(sway)*18 + sin(7*f+p*52)*52;
-      const cy = -36 + 806*f + 9*sin(sway*1.9);
+      const cx = x - 396*f + sin(sway)*18 + sin(7*f+p*52)*52 - view.dx*s*.21;
+      const cy = -36 + 806*f + 9*sin(sway*1.9) - view.dy*s*.21;
       if (cx < -18 || cx > 2190) continue;
       const angle = sway*.64 + sin(sway)*.73;
       const ca = cos(angle)*s, sa = sin(angle)*s, roll = cos(sway*1.78);
@@ -267,12 +269,12 @@ function createScene(renderer) {
 
   return function draw(t, view, settings) {
     light(t);
-    valley(t, settings.mist);
-    if (settings.birds) flock(t);
+    valley(t, settings.mist, view);
+    if (settings.birds) flock(t, view);
     if (settings.traveler) traveler(t);
-    festival(t, settings.lanterns);
-    fireflies(t);
-    if (settings.leaves) autumn(t);
+    festival(t, settings.lanterns, view);
+    fireflies(t, view);
+    if (settings.leaves) autumn(t, view);
     renderer.flush(t, view);
   };
 }
