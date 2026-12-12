@@ -1,0 +1,38 @@
+{
+  "title": "Lantern Crossing",
+  "description": "Follow a lone traveler across a sea of clouds, from the moon gate to a lantern-lit temple. Designed to span two side-by-side displays.",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "type": "web",
+  "contentrating": "Everyone",
+  "tags": ["Fantasy", "Landscape", "Relaxing"],
+  "general": {
+    "properties": {
+      "layout": {
+        "order": 10, "text": "View", "type": "combo", "value": "auto",
+        "options": [
+          { "label": "Automatic (panorama on wide screens)", "value": "auto" },
+          { "label": "Moon gate • left", "value": "left" },
+          { "label": "Temple • right", "value": "right" },
+          { "label": "Slow tour", "value": "tour" }
+        ]
+      },
+      "bezel": { "order": 20, "text": "Combined center bezel (pixels)", "type": "slider", "min": 0, "max": 180, "value": 0, "editable": true, "condition": "layout.value == 'auto'" },
+      "lanterns": { "order": 30, "text": "Sky lanterns", "type": "slider", "min": 0, "max": 60, "value": 34 },
+      "traveler": { "order": 40, "text": "Traveler on the bridge", "type": "bool", "value": true },
+      "birds": { "order": 50, "text": "Migrating cranes", "type": "bool", "value": true },
+      "leaves": { "order": 60, "text": "Falling maple leaves", "type": "bool", "value": true },
+      "mist": { "order": 70, "text": "Valley mist (%)", "type": "slider", "min": 0, "max": 150, "value": 85 },
+      "speed": { "order": 80, "text": "Motion speed (%)", "type": "slider", "min": 0, "max": 200, "value": 100 },
+      "brightness": { "order": 90, "text": "Brightness (%)", "type": "slider", "min": 30, "max": 100, "value": 100 },
+      "quality": {
+        "order": 100, "text": "Effects resolution", "type": "combo", "value": "medium",
+        "options": [
+          { "label": "Power saver", "value": "low" },
+          { "label": "Balanced", "value": "medium" },
+          { "label": "Fine", "value": "high" }
+        ]
+      }
+    }
+  }
+}
