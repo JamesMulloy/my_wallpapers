@@ -1,0 +1,26 @@
+﻿{
+  "title": "Reality Fracture",
+  "description": "A tear in space opens between two displays. Move the mouse to tilt the glass between a lunar ocean and an eclipsed desert. Choose Stretch across both for a continuous view.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Fantasy", "Sci-Fi", "Space"],
+  "general": {
+    "supportsaudioprocessing": false,
+    "properties": {
+      "parallax": { "order": 1, "type": "slider", "text": "Mouse parallax", "min": 0, "max": 100, "value": 70, "fraction": false },
+      "speed": { "order": 2, "type": "slider", "text": "Animation speed (%)", "min": 0, "max": 200, "value": 100, "fraction": false },
+      "glow": { "order": 3, "type": "slider", "text": "Rift light (%)", "min": 20, "max": 150, "value": 100, "fraction": false },
+      "debris": { "order": 4, "type": "bool", "text": "Floating glass splinters", "value": true },
+      "sparks": { "order": 5, "type": "bool", "text": "Stardust", "value": true },
+      "bezel": { "order": 6, "type": "slider", "text": "Combined center bezel (px, span only)", "min": 0, "max": 200, "value": 0, "fraction": false, "editable": true },
+      "brightness": { "order": 7, "type": "slider", "text": "Brightness (%)", "min": 20, "max": 100, "value": 100, "fraction": false },
+      "quality": { "order": 8, "type": "combo", "text": "Render resolution", "value": "medium", "options": [
+        { "label": "Economy (2 MP)", "value": "low" },
+        { "label": "Dual HD (4.2 MP)", "value": "medium" },
+        { "label": "Dual QHD or 4K (8.5 MP)", "value": "high" }
+      ] }
+    }
+  }
+}

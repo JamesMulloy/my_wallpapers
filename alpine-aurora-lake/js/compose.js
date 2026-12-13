@@ -327,6 +327,7 @@ uniform float uAspect;
 uniform float uHzUv;
 uniform float uFocal;
 uniform float uParScaleX;
+uniform float uParNormY;
 uniform float uParNorm;
 uniform vec3 uMargins;
 
@@ -406,14 +407,22 @@ float ggxSpecular(vec3 N, vec3 V, vec3 L, float rough) {
 void main() {
   vec3 col;
 
-  if (vUv.y >= uHzUv) {
-    float ay = clamp((vUv.y - uHzUv) / (1.0 - uHzUv), 0.0, 1.0);
+  // Bend the base of the shore and its mirror about the same waterline.
+  float shoreX = (vUv.x - 0.5 + uParNorm * 0.022) * uAspect;
+  float bank = 0.5 + 0.32 * sin(shoreX * 6.0 + 0.7) + 0.18 * sin(shoreX * 13.0);
+  float waterline = uHzUv - bank * (0.012 + 0.002 * uParNormY);
+  if (vUv.y >= waterline) {
+    float bankBlend = 1.0 - smoothstep(waterline, waterline + 0.10, vUv.y);
+    float ay = (vUv.y - mix(uHzUv, waterline, bankBlend)) / (1.0 - uHzUv);
     col = texture(uAboveTex, vec2(vUv.x, ay)).rgb * uHdrScale;
   } else {
-    float d = clamp((uHzUv - vUv.y) / uHzUv, 0.0, 1.0);
-    float perspZ = 1.0 / (0.028 + d * 0.92);
+    float d = (waterline - vUv.y) / waterline;
+    float surfaceX = vUv.x + uParNorm * mix(0.022, 0.048, d);
+    float surfaceDepth = d * (1.0 + uParNormY * 0.045 * d);
+    float perspZ = 1.0 / (0.028 + surfaceDepth * 0.92);
     float yaw = (vUv.x - 0.5) * (uAspect / uFocal);
-    vec2 wp = vec2(sin(yaw), cos(yaw)) * (perspZ * 0.62);
+    float surfaceYaw = (surfaceX - 0.5) * (uAspect / uFocal);
+    vec2 wp = vec2(sin(surfaceYaw), cos(surfaceYaw)) * (perspZ * 0.62);
     vec2 rightXZ = vec2(cos(yaw), -sin(yaw));
     vec2 fwdXZ = vec2(sin(yaw), cos(yaw));
 
@@ -421,8 +430,7 @@ void main() {
     vec3 N = waterNormal(wp, d, chop, rightXZ, fwdXZ);
     vec3 V = normalize(vec3(-sin(yaw), d * 0.55 + 0.08, -cos(yaw)));
 
-    float dy = uHzUv - vUv.y;
-    float baseRefY = clamp((dy / uHzUv) * 0.68, 0.0, 0.995);
+    float baseRefY = surfaceDepth * 0.68;
     float dispScale = smoothstep(0.0, 0.05, d) * (0.045 + 0.115 * sqrt(max(0.0, d)));
     float nRight = dot(N.xz, rightXZ);
     float nFwd = dot(N.xz, fwdXZ);
@@ -454,10 +462,11 @@ void main() {
       col += vec3(0.65, 0.76, 1.0) * min(specM * 0.022, 1.4) * uMoonLight * glareMask;
     }
 
-    col *= mix(0.72, 1.0, smoothstep(0.0, 0.022, d));
+    // Ease into the shore's actual color at contact instead of outlining it.
+    col = mix(refl, col, smoothstep(0.0, 0.022, d));
 
     if (uIce > 0.02) {
-      float edgeDist = min(vUv.x, 1.0 - vUv.x);
+      float edgeDist = min(surfaceX, 1.0 - surfaceX);
       float frostN = texture(uNoiseTex, wp * vec2(0.65, 1.15)).r;
       float crackN = abs(texture(uNoiseTex, wp * vec2(1.4, 2.2)).g - 0.5);
       float iceEdge = max(0.02, 0.45 * (1.0 - uIce));
@@ -708,6 +717,7 @@ void main() {
       uHzUv: W.L.hzUv,
       uFocal: W.L.focal,
       uParScaleX: W.L.parScaleX,
+      uParNormY: W.parNormY(),
       uParNorm: parNorm,
       uMargins: margins,
       uSkyTop: skyTop,

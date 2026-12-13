@@ -1,0 +1,29 @@
+﻿{
+  "title": "Saturn | Polar Passage",
+  "description": "A wide view of Saturn, the polar hexagon, and nineteen moons. Sunlight catches the icy debris of the rings beneath a river of stars. Built for two displays in Span mode, with a second composition for one screen.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Space", "Relaxing"],
+  "general": {
+    "supportsaudioprocessing": false,
+    "properties": {
+      "bezel": {"order":10,"type":"slider","text":"Combined center bezel (physical pixels, span only)","min":0,"max":200,"value":0,"fraction":false,"editable":true},
+      "parallax": {"order":20,"type":"slider","text":"Mouse parallax","min":0,"max":100,"value":45,"fraction":false},
+      "speed": {"order":30,"type":"slider","text":"Motion speed (%)","min":0,"max":200,"value":100,"fraction":false},
+      "moons": {"order":40,"type":"bool","text":"Show moons","value":true},
+      "minor": {"order":41,"type":"bool","text":"Include twelve smaller moons","value":true,"condition":"moons.value"},
+      "rocks": {"order":42,"type":"bool","text":"Rocks and ice fragments","value":true},
+      "stars": {"order":43,"type":"slider","text":"Starlight (%)","min":0,"max":160,"value":100,"fraction":false},
+      "zoom": {"order":44,"type":"slider","text":"Saturn size (%)","min":70,"max":112,"value":100,"fraction":false},
+      "rings": {"order":50,"type":"slider","text":"Ring light (%)","min":30,"max":150,"value":100,"fraction":false},
+      "brightness": {"order":60,"type":"slider","text":"Exposure (%)","min":25,"max":115,"value":100,"fraction":false},
+      "quality": {"order":70,"type":"combo","text":"Render resolution","value":"medium","options":[
+        {"label":"Economy (2 MP)","value":"low"},
+        {"label":"Dual HD (4.2 MP)","value":"medium"},
+        {"label":"Dual QHD or 4K (8.5 MP)","value":"high"}
+      ]}
+    }
+  }
+}
