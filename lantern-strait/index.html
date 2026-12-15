@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lantern Strait</title>
+<style>
+html,body,canvas{margin:0;width:100%;height:100%;overflow:hidden}
+html{background:#040f1d}
+body{background:center / cover no-repeat url(preview.jpg)}
+@media(min-aspect-ratio:5/2){body{background-image:url(span.jpg)}}
+canvas{display:block;visibility:hidden}
+canvas.ready{visibility:visible}
+</style>
+</head>
+<body>
+<canvas aria-label="A scarlet sailing junk crosses the illuminated narrows of a basalt sea cave."></canvas>
+<script>window.W={building:true};</script>
+<script src="paint.js"></script>
+<script src="strait.js"></script>
+<script src="junk.js"></script>
+<script src="shaders.js"></script>
+<script src="flight.js"></script>
+<script src="renderer.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

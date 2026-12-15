@@ -1,0 +1,28 @@
+{
+  "title": "Lantern Strait",
+  "description": "A red-sailed junk threads the basalt narrows. Sunset slips through the western gate as the tide lights up beneath the hull.",
+  "file": "index.html",
+  "type": "web",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Ocean", "Landscape", "Fantasy", "Relaxing"],
+  "general": {
+    "properties": {
+      "twilight": {"order": 10, "text": "Cycle through twilight", "type": "bool", "value": true},
+      "birds": {"order": 20, "text": "Swifts", "type": "bool", "value": true},
+      "falls": {"order": 30, "text": "Waterfalls", "type": "bool", "value": true},
+      "glow": {"order": 40, "text": "Bioluminescent tide", "type": "bool", "value": true},
+      "light": {"order": 50, "text": "Light shafts (%)", "type": "slider", "value": 100, "min": 0, "max": 150},
+      "scale": {"order": 60, "text": "Ship size (%)", "type": "slider", "value": 90, "min": 65, "max": 112},
+      "speed": {"order": 70, "text": "Motion speed (%)", "type": "slider", "value": 100, "min": 0, "max": 200},
+      "parallax": {"order": 80, "text": "Mouse parallax", "type": "slider", "value": 55, "min": 0, "max": 100},
+      "bezel": {"order": 90, "text": "Combined center bezel (px)", "type": "slider", "value": 0, "min": 0, "max": 200, "editable": true},
+      "brightness": {"order": 100, "text": "Brightness (%)", "type": "slider", "value": 100, "min": 25, "max": 115},
+      "quality": {"order": 110, "text": "Render resolution", "type": "combo", "value": "medium", "options": [
+        {"label":"Economy (2.1 MP)", "value":"low"},
+        {"label":"Dual HD (4.2 MP)", "value":"medium"},
+        {"label":"Dual QHD or 4K (8.5 MP)", "value":"high"}
+      ]}
+    }
+  }
+}
