@@ -81,6 +81,8 @@ uniform float uFocal;
 uniform vec4 uFol;      // leaves, autumn, blossom, snow
 uniform float uFresh;
 uniform int uFine;      // 1 on high/medium, 0 on low
+uniform bool uFindPeaks;
+uniform highp sampler2D uPeaks;
 
 float hash21(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031 + uSeed * 0.0713);
@@ -198,8 +200,8 @@ void main() {
   vec3 ro = vec3(0.0, 0.40, 0.0);
   float yaw = (sx - 0.5) * (uAspect / uFocal);
   vec2 dirXZ = vec2(sin(yaw), cos(yaw));
-  float tanPitch = vUv.y * (1.0 - uHzUv) / uFocal;
-  if (tanPitch > 0.45) {
+  float tanPitch = uFindPeaks ? 0.0 : vUv.y * (1.0 - uHzUv) / uFocal;
+  if (tanPitch > 0.45 || (!uFindPeaks && vUv.y > texelFetch(uPeaks, ivec2(gl_FragCoord.x, 0), 0).r)) {
     outAlb = vec4(0.0, 0.0, 0.0, 0.0);
     outNormDepth = vec4(0.5, 0.5, 1.0, 0.0);
     outAux = vec4(0.0, 0.0, 1.0, 0.0);
@@ -229,13 +231,19 @@ void main() {
       minGap = gap;
       bestR = r;
     }
-    if (diff <= 0.0) {
+    if (!uFindPeaks && diff <= 0.0) {
       hit = true;
       break;
     }
     if (rayY > 26.5 || r >= rMax) break;
     prevR = r;
     r *= 1.013;
+  }
+
+  if (uFindPeaks) {
+    float top = (min(0.45, -minGap + 0.0022) * uFocal) / (1.0 - uHzUv);
+    outAlb = vec4(ceil(top * 255.0) / 255.0, 0.0, 0.0, 1.0);
+    return;
   }
 
   float cov = 0.0;
@@ -1055,7 +1063,8 @@ void main() {
     const bw = Math.max(64, Math.ceil(w * (1 + 2 * M_TERRAIN) * scale));
     const bh = Math.max(32, Math.ceil(aboveH * scale));
 
-    const nextGbuf = GL.makeFBO(bw, bh, gl.LINEAR, gl.CLAMP_TO_EDGE, 3);
+    const peaks = GL.makeFBO(bw, 1, gl.NEAREST);
+    let nextGbuf = null;
     try {
       const prog = GL.program('terrainBake', FRAG_TERRAIN_BAKE);
       const fol = env.foliage;
@@ -1068,15 +1077,29 @@ void main() {
         uFocal: focal,
         uFol: [fol.leaves, fol.autumn, fol.blossom, fol.snow],
         uFresh: fol.fresh,
-        uFine: quality === 'low' ? 0 : 1
+        uFine: quality === 'low' ? 0 : 1,
+        uFindPeaks: 1,
+        uPeaks: GL.blackTex()
       };
 
-      for (let y0 = 0; y0 < bh; y0 += stripH) {
-        const sh = Math.min(stripH, bh - y0);
+      GL.drawQuad(prog, peaks, vals);
+      const row = new Uint8Array(bw * 4);
+      gl.readPixels(0, 0, bw, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+      if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) throw new Error('Terrain skyline readback failed');
+      let maxPeak = 0;
+      for (let x = 0; x < row.length; x += 4) maxPeak = Math.max(maxPeak, row[x]);
+      const rows = Math.min(bh, Math.ceil(bh * maxPeak / 255) + 2);
+      nextGbuf = GL.makeFBO(bw, rows, gl.LINEAR, gl.CLAMP_TO_EDGE, 3);
+      nextGbuf.uvScale = bh / rows;
+      const viewport = { ...nextGbuf, h: bh };
+      vals.uFindPeaks = 0;
+      vals.uPeaks = peaks.tex;
+      for (let y0 = 0; y0 < rows; y0 += stripH) {
+        const sh = Math.min(stripH, rows - y0);
         // Validate each strip synchronously so a failed draw never commits a damaged atlas
         // (the previous atlas stays live because stage() throws before commit()).
         GL.drainErrors();
-        GL.drawQuad(prog, nextGbuf, vals, [0, y0, bw, sh]);
+        GL.drawQuad(prog, viewport, vals, [0, y0, bw, sh]);
         const err = gl.getError();
         if (err !== gl.NO_ERROR || gl.isContextLost()) {
           throw new Error(`Terrain bake strip ${y0} failed: 0x${(err || 0).toString(16)}`);
@@ -1087,6 +1110,8 @@ void main() {
     } catch (e) {
       GL.freeFBO(nextGbuf);
       throw e;
+    } finally {
+      GL.freeFBO(peaks);
     }
   }
 
@@ -1215,6 +1240,7 @@ void main() {
     margins: { terrain: M_TERRAIN, shore: M_SHORE, fg: M_FG },
     textures: () => ({
       alb: gbufFBO ? gbufFBO.textures[0] : W.GL.blackTex(),
+      terrainVScale: gbufFBO ? gbufFBO.uvScale : 1,
       normDepth: gbufFBO ? gbufFBO.textures[1] : W.GL.blackTex(),
       aux: gbufFBO ? gbufFBO.textures[2] : W.GL.blackTex(),
       shore: shoreTex || W.GL.blackTex(),

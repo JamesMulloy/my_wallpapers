@@ -30,7 +30,12 @@ poster({ beam: 80, flock: true, speed: 100 }, (g, m, w, rand, s) => {
   box(gradient(0,sea,'#131e47','#364576','#806493','#df8790','#ffb577'),0,0,w,sea);
   haze(g,sun,511,515,'#ff9e67bb');
   const stars = Array.from({length: 180}, () => [rand()*w, rand()*280, rand()*1.4, rand()*6]);
-  for (const [a,b,r] of stars) disk(g,'#ffe7cc7a',a,b,r);
+  const lights = stars.map(([a,b,r,p]) => {
+    disk(g,'#ffe7cc7a',a,b,r);
+    const path = new Path2D();
+    path.arc(a,b,r,0,2*PI);
+    return {path,p};
+  });
   // Broad strokes of cirrus in the sunset.
   for (let i = 0; i < 88; i++) {
     const a = rand()*w, b = 180+rand()*425, len = 60+rand()*440, h = rand()*16;
@@ -159,13 +164,16 @@ poster({ beam: 80, flock: true, speed: 100 }, (g, m, w, rand, s) => {
     g.restore();
   }
 
+  const reflection = new Path2D();
+  reflection.moveTo(0,sea); reflection.lineTo(x-210*cliffScale,sea);
+  reflection.lineTo(x-626*cliffScale,1000); reflection.lineTo(0,1000);
   return t => {
-    for (const [a,b,r,p] of stars) {
+    m.fillStyle='#fff3d9';
+    for (const {path,p} of lights) {
       m.globalAlpha=.35+.35*sin(t*1.15+p);
-      disk(m,'#fff3d9',a,b,r);
+      m.fill(path);
     }
-    m.save(); m.beginPath(); m.moveTo(0,sea); m.lineTo(x-210*cliffScale,sea);
-    m.lineTo(x-626*cliffScale,1000); m.lineTo(0,1000); m.clip();
+    m.save(); m.clip(reflection);
     m.fillStyle='#ffce96';
     for (const [a,b,d,h,p,k] of glints) {
       m.globalAlpha=k*(.51+.34*sin(t*1.8+p));

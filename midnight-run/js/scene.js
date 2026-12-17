@@ -131,14 +131,44 @@ W.start({ palette: 'sunset', speed: 100, stars: true, pylons: true, grid: true }
   const flare = W.makeCanvas(128,128), f = flare.getContext('2d');
   f.fillStyle = W.gradient(f.createRadialGradient(64,64,0,64,64,64), '#fff',hot + 'aa',hot + '33',hot + '00');
   f.fillRect(0,0,128,128);
-  W.persist(base);
   W.persist(flare);
   // Fade the tightly spaced lines into the haze before they merge into a solid band.
   const gridInk = W.gradient(g.createLinearGradient(0, y, 0, y + h * .13),
     hot + '00', hot + '55', hot);
 
+  const horizon = Math.max(0, Math.floor(y - Math.max(2, h * .002)));
+  const roadPixels = W.makeCanvas(w,h-horizon);
+  W.persist(roadPixels);
+  roadPixels.getContext('2d').drawImage(base,0,-horizon);
+  const tile = Math.ceil(h / 900 * 5) + 3;
+  const sparkles = W.makeCanvas(tile * 2, 2 * tile * stars.length);
+  W.persist(sparkles);
+  const sky = sparkles.getContext('2d');
+  for (let i = 0; i < stars.length; ++i) {
+    const [u,v] = stars[i];
+    sky.drawImage(base,Math.floor(u)-tile,Math.floor(v)-tile,2*tile,2*tile,0,i*2*tile,2*tile,2*tile);
+  }
+  const rays = new Path2D();
+  for (const side of [-1,1]) {
+    for (let j = 1; j < 38; ++j) {
+      rays.moveTo(x,y);
+      rays.lineTo(x + side * (road + scale * j * .205),h);
+    }
+  }
+  let first = true, lit = false;
   return (ctx,t) => {
-    ctx.drawImage(base,0,0);
+    if (first) {
+      ctx.drawImage(base,0,0);
+      base.width = 1;
+      first = false;
+    } else {
+      ctx.drawImage(roadPixels,0,horizon);
+      if (lit) for (let i = 0; i < stars.length; ++i) {
+        const [u,v] = stars[i];
+        ctx.drawImage(sparkles,0,i*2*tile,2*tile,2*tile,Math.floor(u)-tile,Math.floor(v)-tile,2*tile,2*tile);
+      }
+    }
+    lit = S.stars;
     if (S.stars) {
       ctx.fillStyle = '#fff9ed';
       for (const [u,v,size,p] of stars) {
@@ -152,20 +182,16 @@ W.start({ palette: 'sunset', speed: 100, stars: true, pylons: true, grid: true }
       ctx.strokeStyle = gridInk;
       ctx.globalAlpha = .53;
       ctx.lineWidth = Math.max(1, h * .0013);
-      ctx.beginPath();
-      for (const side of [-1,1]) {
-        for (let j = 1; j < 38; ++j) {
-          ctx.moveTo(x,y);
-          ctx.lineTo(x + side * (road + scale * j * .205),h);
-        }
+      const grid = new Path2D(rays);
+      for (let side = -1; side <= 1; side += 2) {
         for (let j = 1; j < 36; ++j) {
           const z = 3 / (j + 3 - (t * 1.18 % 1));
           const v = y + (h - y) * z;
-          ctx.moveTo(x + side * road * z,v);
-          ctx.lineTo(x + side * w,v);
+          grid.moveTo(x + side * road * z,v);
+          grid.lineTo(x + side * w,v);
         }
       }
-      ctx.stroke();
+      ctx.stroke(grid);
       ctx.globalAlpha = 1;
     }
     // The projected size and speed of each post increase inversely with distance.
@@ -174,11 +200,12 @@ W.start({ palette: 'sunset', speed: 100, stars: true, pylons: true, grid: true }
       const v = y + z * (h - y), height = scale * .214 * z;
       const far = 1.4 / (i + 1.91 - (t * .59 % 1));
       const vy = y + far * (h - y);
-      for (const side of [-1,1]) {
+      for (let side = -1; side <= 1; side += 2) {
         polygon(ctx, '#fff0de',x + side * .303 * road * z,v,x + side * .327 * road * z,v,
           x + side * .327 * road * far,vy,x + side * .303 * road * far,vy);
         if (!S.pylons) continue;
         const u = x + side * 1.12 * road * z;
+        if (u + .48 * height < 0 || u - .48 * height > w || v - 1.37 * height > h) continue;
         ctx.fillStyle = '#09051e';
         ctx.fillRect(u - .057 * height,v - height,.114 * height,height);
         ctx.fillStyle = hot;

@@ -128,16 +128,33 @@ W.start({ palette: 'morning', speed: 100, birds: true, mist: true, motes: true }
   g.arc(sx, sy, r, 0, 2 * Math.PI);
   g.fillStyle = sun;
   g.fill();
+  const bottom = Math.min(h, Math.ceil(h * .838) + 2);
+  const forest = W.makeCanvas(w, bottom - base);
+  forest.getContext('2d').drawImage(near, 0, 0);
+  if (bottom < h) g.drawImage(near, 0, bottom-base, w, h-bottom, 0, bottom, w, h-bottom);
+  near.width = 1;
   W.persist(sky);
-  W.persist(near);
+  W.persist(forest);
   const motes = Array.from({ length: wide ? 150 : 88 }, () => [random(), random(), random() * 6, .3 + random()]);
   const glow = W.makeCanvas(48, 48), light = glow.getContext('2d');
   light.fillStyle = W.gradient(light.createRadialGradient(24,24,0,24,24,24), sun, warmth + '58', warmth + '14', warmth + '00');
   light.fillRect(0,0,48,48);
   W.persist(glow);
 
+  const start = Math.max(0, Math.floor(h * .284) - 2);
+  let first = true, flockLeft = 0, flockRight = 0, flockTop = 0;
   return (ctx, t) => {
-    ctx.drawImage(sky, 0, 0);
+    if (first) {
+      ctx.drawImage(sky, 0, 0);
+      first = false;
+    } else {
+      ctx.drawImage(sky, 0, start, w, h-start, 0, start, w, h-start);
+      if (flockRight > flockLeft && flockTop < start) {
+        const dx = flockRight-flockLeft, dy = start-flockTop;
+        ctx.drawImage(sky, flockLeft, flockTop, dx, dy, flockLeft, flockTop, dx, dy);
+      }
+    }
+    flockLeft = w; flockRight = 0; flockTop = start;
     if (S.mist) {
       const span = Math.max(w, h * 1.5);
       for (let j = 0; j < 3; j++) {
@@ -157,6 +174,10 @@ W.start({ palette: 'morning', speed: 100, birds: true, mist: true, motes: true }
         const y = h * (.203 + .089 * Math.cos(phase) + Math.sin(i * 43 + .43 * t) * .024 + i * .006);
         const b = h * (.004 + .003 * (1 + Math.cos(i * 28)));
         const flap = b * (.31 + .53 * Math.sin(5 * t + i * 5));
+        const margin = Math.ceil(b * 1.1) + 2;
+        flockLeft = Math.min(flockLeft, Math.floor(x) - margin);
+        flockRight = Math.max(flockRight, Math.ceil(x) + margin);
+        flockTop = Math.min(flockTop, Math.floor(y) - margin);
         ctx.beginPath();
         ctx.moveTo(x - b, y - flap);
         ctx.quadraticCurveTo(x - b * .4, y - .51 * b, x, y);
@@ -165,15 +186,16 @@ W.start({ palette: 'morning', speed: 100, birds: true, mist: true, motes: true }
         ctx.stroke();
       }
     }
-    ctx.drawImage(near, 0, base);
+    ctx.drawImage(forest, 0, base);
     if (S.motes) {
+      ctx.fillStyle = sun;
       for (const [u,v,p,size] of motes) {
         const x = w * u + h * .028 * Math.sin(.24 * t + p);
         const y = h * (.63 + .4 * v + .031 * Math.sin(.31 * t + p * 3));
         const d = h * .018 * size;
+        if (x + d/2 < 0 || x - d/2 > w || y - d/2 > h) continue;
         ctx.globalAlpha = (.5 + .5 * Math.cos(t * size + p)) ** 2 * .82;
         ctx.drawImage(glow, x - d/2, y - d/2, d, d);
-        ctx.fillStyle = sun;
         ctx.fillRect(x, y, Math.max(1, d / 10), Math.max(1, d / 10));
       }
       ctx.globalAlpha = 1;

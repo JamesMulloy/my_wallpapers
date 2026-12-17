@@ -177,7 +177,7 @@ void main() {
       for (let i = 0; i < n; i++) {
         const info = gl.getActiveUniform(p, i);
         const base = info.name.replace(/\[0\]$/, '');
-        u[base] = { loc: gl.getUniformLocation(p, info.name), type: info.type, size: info.size };
+        u[base] = { loc: gl.getUniformLocation(p, info.name), type: info.type, size: info.size, last: undefined };
       }
       return (progs[name] = { p, u });
     } catch (err) {
@@ -363,13 +363,22 @@ void main() {
       if (d.type === gl.SAMPLER_2D) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, v && v.tex ? v.tex : v);
-        gl.uniform1i(d.loc, unit++);
+        if (d.last !== unit) gl.uniform1i(d.loc, unit);
+        d.last = unit++;
         continue;
       }
       if (typeof v === 'number') {
+        if (d.last === v) continue;
+        d.last = v;
         if (d.type === gl.INT || d.type === gl.BOOL) gl.uniform1i(d.loc, v | 0);
         else gl.uniform1f(d.loc, v);
       } else {
+        // Uniforms persist on the linked program. Snapshot mutable vectors such as the surge.
+        const last = d.last || (d.last = []);
+        let i = 0;
+        while (i < v.length && last[i] === v[i]) i++;
+        if (i === v.length) continue;
+        for (; i < v.length; i++) last[i] = v[i];
         switch (d.type) {
           case gl.FLOAT: gl.uniform1fv(d.loc, v); break;
           case gl.FLOAT_VEC2: gl.uniform2fv(d.loc, v); break;

@@ -7,7 +7,7 @@ window.W = (() => {
     sea:   ['#9de7dd', '#276ca7', '#7cb7de', '#6ff1ec', '#d3f8c8', '#ffffca', '#1b577e']
   };
   const { sin, cos, PI } = Math;
-  let scale, palette, width, height, layerW, layerH, panorama, pair;
+  let scale, palette, width, height, panorama, pair;
   const cloth = [];
   function init(c, w, h, wide, stacked) {
     panorama = wide;
@@ -17,17 +17,31 @@ window.W = (() => {
     palette = colors[S.palette] || colors.pearl;
     width = w;
     height = h;
-    layerW = Math.max(w, h) / scale + 340;
-    layerH = Math.min(w, h) / scale + 310;
+    const layerW = Math.max(w, h) / scale + 340;
+    const layerH = Math.min(w, h) / scale + 310;
     const left = 800 - layerW / 2, top = 450 - layerH / 2;
-    while (cloth.length) cloth.pop().close();
+    while (cloth.length) cloth.pop().image.close();
     // Bake the expensive gradients once. ImageBitmaps are immutable, so
     // discarding an offscreen canvas never erases a fold in the animation.
     const density = Math.min(scale, S.quality === "high" ? 1.5 : S.quality === "low" ? .55 : .9);
-    const source = new OffscreenCanvas(Math.ceil(layerW * density), Math.ceil(layerH * density));
+    const cols = Math.ceil(layerW * density), rows = Math.ceil(layerH * density);
+    const source = new OffscreenCanvas(cols, rows);
     const brush = source.getContext("2d", { willReadFrequently: true });
+    let x = 0, y = 0;
     brush.setTransform(density, 0, 0, density, -left * density, -top * density);
-    bake(brush, () => cloth.push(source.transferToImageBitmap()));
+    bake(brush, () => {
+      const image = source.transferToImageBitmap();
+      cloth.push({ image, x: layerW * (x / cols - .5), y: layerH * (y / rows - .5),
+        w: layerW * image.width / cols, h: layerH * image.height / rows });
+      if (cloth.length === 2) {
+        const crop = distance => Math.max(0, Math.floor((distance * density - 2) / 8) * 8);
+        if (!panorama) x = crop(580 - left);
+        y = crop((panorama ? 320 : 480) - top);
+        source.width = cols - x;
+        source.height = rows - y;
+        brush.setTransform(density, 0, 0, density, -left * density - x, -top * density - y);
+      }
+    });
   }
 
   function bake(c, saveLayer) {
@@ -156,7 +170,8 @@ window.W = (() => {
       if (height > width) c.rotate(-PI / 2);
       c.translate(sin(wave) * 56, cos(wave) * 36);
       c.rotate(.055 * sin(wave * .72));
-      c.drawImage(cloth[i], -layerW / 2, -layerH / 2, layerW, layerH);
+      const { image, x, y, w, h } = cloth[i];
+      c.drawImage(image, x, y, w, h);
     }
   }
   return { S, init, draw };

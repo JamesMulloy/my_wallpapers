@@ -12,7 +12,10 @@ function poster(settings, compose) {
     specks.data[i+3] = 255;
   }
   ink.putImageData(specks, 0, 0);
-
+  tile.addEventListener('contextrestored', () => {
+    ink.putImageData(specks, 0, 0);
+    rebuild();
+  });
 
   for (const [key, value] of new URLSearchParams(location.search)) {
     if (!Object.hasOwn(settings, key)) continue;
@@ -22,7 +25,7 @@ function poster(settings, compose) {
 
   let draw, id = 0, timer, paused = false, fps = 30, t = 0, last = 0, next = 0, dirty = true;
   function schedule() {
-    if (!id && !document.hidden && (dirty || !paused)) id = requestAnimationFrame(frame);
+    if (!id && !document.hidden && (dirty || (!paused && settings.speed))) id = requestAnimationFrame(frame);
   }
   function rebuild() {
     // Allow two 1440p displays at native resolution within a single 4K frame's pixel budget.
@@ -63,8 +66,13 @@ function poster(settings, compose) {
   }
   window.wallpaperPropertyListener = {
     applyUserProperties(props) {
-      for (const key of Object.keys(settings)) if (props[key]) settings[key] = props[key].value;
-      dirty = true;
+      const speed = settings.speed;
+      for (const key in settings) {
+        if (!props[key] || props[key].value === settings[key]) continue;
+        settings[key] = props[key].value;
+        dirty = true;
+      }
+      if (!speed && settings.speed) last = next = 0;
       schedule();
     },
     applyGeneralProperties(props) {

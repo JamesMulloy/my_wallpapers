@@ -33,12 +33,14 @@ function createRenderer(gl, images) {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
   });
-  const {vertices,firstWorld,lastWorld}=fractureMesh();
-  const count=vertices.length/13;
+  const {vertices,indices,firstWorld,lastWorld}=fractureMesh();
+  const count=indices.length;
   const vao=gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
   let offset=0;
   [3,4,4,2].forEach((size,i)=>{
     gl.enableVertexAttribArray(i);
@@ -64,7 +66,7 @@ function createRenderer(gl, images) {
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(vao);
     const first=s.debris ? 0 : firstWorld;
-    gl.drawArrays(gl.TRIANGLES,first,(s.debris ? count : lastWorld)-first);
+    gl.drawElements(gl.TRIANGLES,(s.debris ? count : lastWorld)-first,gl.UNSIGNED_SHORT,first*2);
     gl.bindVertexArray(null);
     gl.disable(gl.CULL_FACE);
     if(s.sparks) {
@@ -101,7 +103,7 @@ function createRenderer(gl, images) {
     if (live && !window.__driftwall && now+1<deadline) return request();
     const ms=1000/fps;
     deadline=(deadline && now-deadline<ms ? deadline : now)+ms;
-    const dt=last===null ? 0 : Math.max(0,Math.min(.1,(now-last)*.001));
+    const dt=last===null ? 0 : Math.max(0,Math.min(window.__driftwall?.softwareRendering ? .25 : .1,(now-last)*.001));
     last=now;
     if (live) elapsed+=dt*s.speed*.01;
     const dx=mx*s.parallax*.01-view.x, dy=my*s.parallax*.01-view.y;
@@ -110,7 +112,7 @@ function createRenderer(gl, images) {
     view.x+=dx*ease;
     view.y+=dy*ease;
     draw(elapsed,view,s);
-    canvas.classList.add('live');
+    if (!canvas.classList.contains('live')) canvas.classList.add('live');
     if (W.building) { W.buildGen++; W.building=false; }
     if (live && (s.speed || moving)) request();
     else last=null;
@@ -162,27 +164,33 @@ function createRenderer(gl, images) {
   addEventListener('resize',resize);
   document.addEventListener('visibilitychange',refresh);
 
-  // Image sources stay available to rebuild GPU resources after device loss.
-  const ready=Promise.all(textures.map(async src=>{
-    const image=new Image();
-    image.src=src;
-    await image.decode();
-    return image;
-  }));
-  textures.length=0;
-  function initialize() {
-    ready.then(images=>{
-      if(gl.isContextLost()) return;
-      W.building=true;
+  let generation=0;
+  async function initialize() {
+    const current=++generation;
+    W.building=true;
+    const images=[];
+    try {
+      const results=await Promise.allSettled(Object.entries(textures).map(async ([name,src])=>{
+        const response=await fetch(src);
+        images[name]=await createImageBitmap(await response.blob());
+      }));
+      if (current!==generation || gl.isContextLost()) return;
+      const failed=results.find(result=>result.status==='rejected');
+      if (failed) throw failed.reason;
       draw=createRenderer(gl,images);
       resize();
-    }).catch(error=>{ W.building=false; console.error(error); });
+    } catch (error) {
+      if (current===generation) { W.building=false; console.error(error); }
+    } finally {
+      for (const image of Object.values(images)) image.close();
+    }
   }
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault();
-    canvas.classList.remove('live');
+    generation++;
     draw=null;
     W.building=false;
+    canvas.classList.remove('live');
   });
   canvas.addEventListener('webglcontextrestored',initialize);
   initialize();

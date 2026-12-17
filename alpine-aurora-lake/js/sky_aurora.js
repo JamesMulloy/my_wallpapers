@@ -24,6 +24,9 @@ in vec2 vUv;
 out vec4 outCol;
 
 uniform sampler2D uNoiseTex;
+uniform sampler2D uTerrainAlb;
+uniform vec3 uTerrainGrid;
+uniform vec2 uFootprint;
 uniform float uMotion;
 uniform float uDrift;
 uniform float uAspect;
@@ -90,6 +93,19 @@ void evalCurtains(vec2 p, float alt, float surgeField, out float dMain, out floa
   dSub = exp(-(dist3 * dist3) / (w3 * w3)) * (0.16 + 0.84 * subDrive) * 0.99;
 }
 
+bool behindTerrain() {
+  vec2 p = vUv * uTerrainGrid.xy + vec2(uTerrainGrid.z, 0.0) - 0.5;
+  ivec2 size = textureSize(uTerrainAlb, 0);
+  int y = int(ceil(p.y + uFootprint.y));
+  if (y >= size.y) return false;
+  int left = clamp(int(floor(p.x - uFootprint.x)), 0, size.x - 1);
+  int right = clamp(int(ceil(p.x + uFootprint.x)), 0, size.x - 1);
+  for (int x = left; x <= right; ++x) {
+    if (texelFetch(uTerrainAlb, ivec2(x, y), 0).a < 1.0) return false;
+  }
+  return true;
+}
+
 void main() {
   if (uVis < 0.005) {
     outCol = vec4(0.0);
@@ -99,7 +115,7 @@ void main() {
   vec3 rd = camRay(vUv.x, vUv.y);
 
   float horizFade = smoothstep(0.015, 0.20, rd.y);
-  if (horizFade < 0.005) {
+  if (horizFade < 0.005 || behindTerrain()) {
     outCol = vec4(0.0);
     return;
   }
@@ -116,8 +132,8 @@ void main() {
   float invSteps = 1.0 / float(uSteps);
 
   for (int i = 0; i < 28; i++) {
-    if (i >= uSteps) break;
     float alt = (float(i) + 0.5) * invSteps;
+    if (alt >= 0.94) break;
 
     // Gentle upward perspective flare along magnetic-zenith field lines (small step delta << curtain width)
     vec2 p = pBase * (1.0 + alt * (0.28 + 0.08 * uAct)) + vec2(0.04, -0.13) * alt;
@@ -125,14 +141,6 @@ void main() {
 
     float d1, d2, d3;
     evalCurtains(p, alt, surgeField, d1, d2, d3);
-
-    // Crisp field-line vertical auroral rays (uNoiseTex.b has period 32; minimal flare preserves curtain pillars)
-    vec2 pRay = pBase * (1.0 + alt * 0.06);
-    float rayA = texture(uNoiseTex, pRay * vec2(0.110, 0.010) + vec2(uMotion * 0.006, -uDrift * 0.002)).r;
-    float rayB = texture(uNoiseTex, pRay * vec2(0.180, 0.014) - vec2(uMotion * 0.009, 0.0)).b;
-    float rayMix = clamp(rayA * 0.48 + rayB * 0.52, 0.0, 1.0);
-    float rayPow = 2.1 - 0.24 * uShimmer;
-    float rays = 0.18 + (1.15 + 0.26 * uShimmer) * pow(max(0.0, rayMix), rayPow);
 
     // Sharp luminous lower border + graceful fade out below top of starry sky
     float baseEdge = smoothstep(0.0, 0.12, alt);
@@ -144,9 +152,17 @@ void main() {
     float mainProf = baseEdge * (exp(-alt * mainDecay) + lowerCrest) * topFade;
     float upperProf = smoothstep(0.08, 0.28, alt) * exp(-alt * upperDecay) * topFade;
 
-    float densMain = (d1 * 1.45 + d3 * 0.95) * rays * mainProf;
-    float densUpper = d2 * rays * upperProf;
     float surgeMult = 1.0 + surgeField * 1.05;
+    float mainD = d1 * 1.45 + d3 * 0.95;
+    if ((mainD * mainProf + d2 * upperProf) * surgeMult * 1.60 < 0.002) continue;
+    vec2 pRay = pBase * (1.0 + alt * 0.06);
+    float rayA = textureLod(uNoiseTex, pRay * vec2(0.110, 0.010) + vec2(uMotion * 0.006, -uDrift * 0.002), 0.0).r;
+    float rayB = textureLod(uNoiseTex, pRay * vec2(0.180, 0.014) - vec2(uMotion * 0.009, 0.0), 0.0).b;
+    float rayMix = clamp(rayA * 0.48 + rayB * 0.52, 0.0, 1.0);
+    float rayPow = 2.1 - 0.24 * uShimmer;
+    float rays = 0.18 + (1.15 + 0.26 * uShimmer) * pow(max(0.0, rayMix), rayPow);
+    float densMain = mainD * rays * mainProf;
+    float densUpper = d2 * rays * upperProf;
     float totalDens = (densMain + densUpper) * surgeMult;
 
     if (totalDens > 0.002) {
@@ -488,8 +504,15 @@ void main() {
     const seed = W.L.seed !== undefined ? W.L.seed : W.S.seed;
     if (auroraActive) {
       const steps = { high: 28, medium: 20, low: 12 }[quality] || 20;
+      const terrain = W.Terrain.textures();
+      const margin = W.Terrain.margins.terrain;
+      const gx = terrain.alb.w / (1 + 2 * margin);
+      const gy = terrain.alb.h * terrain.terrainVScale;
       GL.drawQuad(GL.program('auroraPass'), auroraFBO, {
         uNoiseTex: GL.noiseTex(),
+        uTerrainAlb: terrain.alb,
+        uTerrainGrid: [gx, gy, (W.parNorm() * 0.018 + margin) * gx],
+        uFootprint: [gx / auroraFBO.w + 0.01, gy / auroraFBO.h + 0.01],
         uMotion: motion,
         uDrift: drift,
         uAspect: W.L.aspect,

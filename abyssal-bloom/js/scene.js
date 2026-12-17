@@ -57,35 +57,61 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
 
   // Ruffled oral arms trail behind the bell in long corkscrews. The current
   // reaches the lower end of each strand later than its attachment point.
-  function trails(g,t,bell,accent,tint,far,light) {
-    const flow = g.createLinearGradient(0,-10,0,616);
-    flow.addColorStop(0,tint+'d6');flow.addColorStop(.24,accent+'be');
-    flow.addColorStop(.65,tint+'88');flow.addColorStop(1,tint+'00');
-    const count = far ? 9 : 26, steps = far ? 14 : 46;
-    g.strokeStyle=flow;
-    for(let i=0;i<count;i++) {
+  function strands(count, steps) {
+    return Array.from({length:count}, (_,i) => {
       const x0=138*cos(i*2.4), length=325+275*(.5+.5*sin(i*5.2));
-      g.beginPath();g.moveTo(x0*bell,0);
-      for(let k=1;k<=steps;k++){
+      const points=new Float64Array(steps*8);
+      for(let k=1,j=0;k<=steps;k++,j+=8) {
         const y=length*k/steps, f=y/600;
-        const drift=f*(64*sin(5*f-t*.65)+44*sin(i)+22*sin(16*f-t+i*.6));
-        const x=x0*(bell-.46*f)+drift+f*14*sin(24*f+i-t*1.3);
-        g.lineTo(x,y);
+        points[j]=y;
+        points[j+1]=f*(44*sin(i)-.46*x0);
+        points[j+2]=f*64*sin(5*f); points[j+3]=f*64*cos(5*f);
+        points[j+4]=f*22*sin(16*f+i*.6); points[j+5]=f*22*cos(16*f+i*.6);
+        points[j+6]=f*14*sin(24*f+i); points[j+7]=f*14*cos(24*f+i);
+      }
+      return {x0,points};
+    });
+  }
+  const distant=strands(9,14), nearby=strands(26,46);
+  const folds=Array.from({length:5}, (_,i) => {
+    const length=280+142*cos(i*7.3);
+    return Array.from({length:111}, (_,k) => {
+      const f=k/110, y=f*length;
+      return {
+        center:(i-2)*(21+f*9), drift:f*47, phase:5*y/600, angle:9*f+i*3.8,
+        width:12+4*sin(f*141+i)+3*sin(f*87), taper:1-f**1.6,
+        leftY:y+4*sin(66*f+i), rightY:y+4*sin(66*f+i+1)
+      };
+    });
+  });
+  const rightX=new Float64Array(111);
+
+  function trails(g,t,bell,flow,far,light) {
+    const lines=far?distant:nearby;
+    const s1=sin(t*.65), c1=cos(t*.65), s2=sin(t), c2=cos(t), s3=sin(t*1.3), c3=cos(t*1.3);
+    g.strokeStyle=flow;
+    for(let i=0;i<lines.length;i++) {
+      const {x0,points:p}=lines[i], start=x0*bell;
+      g.beginPath();g.moveTo(start,0);
+      for(let k=0;k<p.length;k+=8) {
+        const x=start+p[k+1]+p[k+2]*c1-p[k+3]*s1+p[k+4]*c2-p[k+5]*s2+p[k+6]*c3-p[k+7]*s3;
+        g.lineTo(x,p[k]);
       }
       g.lineWidth=.7+(i%3)*.55;g.globalAlpha=Math.min(1,light*(far ? .41 : .65)*(1+(i%5)*.08));g.stroke();
     }
     if(far)return;
-    // Individual folds catch highlights along the outer edge of each ribbon.
-    for(let i=0;i<5;i++) {
-      const length=280+142*cos(i*7.3), side=i-2;
+    g.fillStyle=flow;
+    for(const fold of folds) {
       g.beginPath();
-      for(let j=0;j<2;j++) for(let k=0;k<=110;k++){
-        const f=j?1-k/110:k/110, y=f*length, a=9*f+i*3.8-t*.88;
-        const x=side*(21+f*9)+f*47*sin(5*y/600-t*.65)+sin(a)*15;
-        const width=(12+7*cos(a*2)+4*sin(f*141+i)+3*sin(f*87))*(1-f**1.6);
-        g.lineTo(x+width*(j?1:-1),y+4*sin(66*f+i+j));
+      for(let k=0;k<fold.length;k++) {
+        const p=fold[k], a=p.angle-t*.88;
+        const x=p.center+p.drift*sin(p.phase-t*.65)+sin(a)*15;
+        const width=(p.width+7*cos(a*2))*p.taper;
+        g.lineTo(x-width,p.leftY);
+        rightX[k]=x+width;
       }
-      g.closePath();g.lineWidth=2;g.globalAlpha=.37*light;g.fillStyle=flow;g.fill();
+      for(let k=fold.length-1;k>=0;k--) g.lineTo(rightX[k],fold[k].rightY);
+      g.closePath();g.lineWidth=2;g.globalAlpha=.37*light;g.fill();
       g.globalAlpha=Math.min(1,.78*light);g.stroke();
     }
   }
@@ -110,6 +136,12 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
     for(let i=0;i<4000;i++)dot(bg,rnd()*w,rnd()*h,.3+rnd()**3*1.35,'#62cdff28');
     const colors=[['#5adfff','#936cff'],['#bc94ff','#ff5bad'],['#46eeff','#218fff']];
     const bells=colors.map(pair=>umbrella(...pair));
+    const flows=colors.map(([tint,accent])=>{
+      const flow=bg.createLinearGradient(0,-10,0,616);
+      flow.addColorStop(0,tint+'d6');flow.addColorStop(.24,accent+'be');
+      flow.addColorStop(.65,tint+'88');flow.addColorStop(1,tint+'00');
+      return flow;
+    });
     const mote = layer(48,48);
     halo(mote,24,24,24,'#33adff99');
     const dust=Array.from({length:275},()=>[rnd()*w,rnd()*h,rnd()*tau,.4+rnd()**4*3.6]);
@@ -143,7 +175,7 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
         g.save();
         g.translate(w*x+42*cos(.25*age)+22*sin(.42*age),h*y+43*sin(age*.29)+8*cos(age*1.65));
         g.rotate(tilt+.136*cos(age*.26));g.scale(size,size);
-        trails(g,age,bell,colors[id][1],colors[id][0],far,light);
+        trails(g,age,bell,flows[id],far,light);
         g.globalAlpha=Math.min(1,a*light);
         g.scale(bell,1-.043*pulse);
         g.drawImage(bells[id],-260,-250,520,410);

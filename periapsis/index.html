@@ -11,6 +11,7 @@
     @media (min-aspect-ratio: 5/2) { body { background-image: url("span.jpg") } }
     canvas { display: block; visibility: hidden }
     canvas.live { visibility: visible }
+    body:has(.live) { background-image: none }
   </style>
 </head>
 <body>

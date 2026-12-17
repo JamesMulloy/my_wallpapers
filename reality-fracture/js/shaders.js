@@ -14,14 +14,21 @@ mat2 turn(float a) {
 
 const skyVertex = common + `
 out vec2 uv;
+flat out vec4 offsets;
+flat out float sunPulse;
 void main(){
   vec2 p=vec2(gl_VertexID==1 ? 3. : -1., gl_VertexID==2 ? 3. : -1.);
   uv=p*vec2(.5,-.5)+.5;
+  offsets.xy=mouse*vec2(.017,.014)+.002*vec2(sin(time*.14),cos(time*.18));
+  offsets.zw=mouse*vec2(.011,.017)+.003*vec2(sin(time*.26),cos(time*.22));
+  sunPulse=sin(time*.66);
   gl_Position=vec4(p,0.,1.);
 }`;
 
 const skyFragment = common + `
 in vec2 uv;
+flat in vec4 offsets;
+flat in float sunPulse;
 uniform sampler2D rift, primary;
 out vec4 color;
 
@@ -32,14 +39,15 @@ vec3 landscape(vec2 p, bool east) {
   float width=clamp((view.x+view.y)*.22725,.32,.978);
   q=(q-.5)*vec2(width,.909)+vec2(east ? .501-.052*width : .506+.044*width,east ? .47 : .518);
   float ground=smoothstep(east ? .46 : .64,.96,q.y);
-  q+=(mouse*vec2(.017,.014)+.002*vec2(sin(time*.14),cos(time*.18)))*(.35+ground);
+  q+=offsets.xy*(.35+ground);
   if(east) {
     // Keep the eclipse round on unusually wide panoramas.
     q.x+= (q.x-.501)*max(0.,(view.x+view.y)*.22725/width-1.)*(1.-smoothstep(.07,.24,abs(q.x-.501)));
   }
-  float wind=sin(q.x*16.+sin(13.*q.y-time*.42)+time*.44);
-  float wave=sin(q.y*175.-time*2.+wind*2.);
-  if(!east){
+  float wind=0., wave=0.;
+  if(east || abs(q.y)>.38) wind=sin(q.x*16.+sin(13.*q.y-time*.42)+time*.44);
+  if(!east && ground>0.){
+    wave=sin(q.y*175.-time*2.+wind*2.);
     q.y+=ground*.0032*wave;
     q.x+=ground*.0029*sin(51.*q.y+1.3*time+wind);
   }
@@ -50,7 +58,7 @@ vec3 landscape(vec2 p, bool east) {
   if(east) {
     vec2 sun=(q-vec2(.501,.165))*vec2(2.,1.);
     float corona=1.-smoothstep(.04,.25,length(sun));
-    c*=vec3(.94,.97,1.03)*(.83+.085*wind+.12*corona*sin(time*.66));
+    c*=vec3(.94,.97,1.03)*(.83+.085*wind+.12*corona*sunPulse);
     float sand=sin(q.y*90.+q.x*11.+.96*time+wind);
     c+=vec3(1.,.63,.37)*(.028+.021*sand)*ground*(.5+.5*wind);
   } else {
@@ -67,7 +75,7 @@ void main(){
   float d=abs(p.x);
   vec3 tint=east ? vec3(1.,.71,.44) : vec3(.39,.72,1.);
   vec2 q=p*vec2(.951,.95);
-  vec2 shift=mouse*vec2(.011,.017)+.003*vec2(sin(time*.26),cos(time*.22));
+  vec2 shift=offsets.zw;
   // Protect the inner edges even with the maximum bezel and pointer offset.
   shift.x*=smoothstep(.0,.095,abs(uv.x-.5));
   q+=shift;
@@ -103,7 +111,7 @@ layout(location=3) in vec2 surface;
 out vec2 plane;
 out vec2 sheet;
 flat out vec4 material;
-flat out vec3 orient;
+flat out vec3 orient, optics;
 void main(){
   float id=motion.w, seed=motion.z;
   float x=layoutData.x, y=layoutData.y, h=layoutData.z;
@@ -137,16 +145,19 @@ void main(){
   vec2 xy=center*w+a.xy*h*scale;
   gl_Position=vec4(xy*vec2(2./view.x,-2.),0.,w);
   plane=local.xy;
-  sheet=local.xy/vec2(layoutData.w,1.);
-  material=vec4(id,surface,seed);
-  orient=vec3(yaw,pitch,roll);
+  sheet=turn(roll)*(local.xy/vec2(layoutData.w,1.));
+  float angle=yaw*.83+pitch*.62;
+  float n=surface.y*4.85+seed+angle*1.6;
+  material=vec4(id,surface,n);
+  orient=vec3(yaw,pitch,angle);
+  optics=vec3(sin(n),cos(n),angle*1.6+.52*sin(time*.28+seed));
 }`;
 
 const glassFragment = common + `
 in vec2 plane;
 in vec2 sheet;
 flat in vec4 material;
-flat in vec3 orient;
+flat in vec3 orient, optics;
 uniform sampler2D rift, primary, outerAtlas;
 out vec4 color;
 
@@ -166,14 +177,13 @@ vec3 reflection(int id, vec2 p) {
 void main(){
   int id=int(material.x);
   int kind=int(material.y);
-  float facet=material.z, seed=material.w;
+  float facet=material.z, n=material.w;
   float right=step(.5,gl_FragCoord.x/(view.x*view.z));
   vec3 tint=mix(vec3(.56,.78,1.),vec3(1.,.76,.52),right);
-  float angle=orient.x*.83+orient.y*.62;
-  vec2 glass=turn(orient.z)*sheet;
-  float beam=glass.x+.64*glass.y+angle*1.6+.52*sin(time*.28+seed);
-  float n=facet*4.85+seed+angle*1.6;
-  vec2 uv=vec2(.5+.17*sin(n),.5+.35*cos(n))+.31*glass;
+  float angle=orient.z;
+  vec2 glass=sheet;
+  float beam=glass.x+.64*glass.y+optics.z;
+  vec2 uv=vec2(.5+.17*optics.x,.5+.35*optics.y)+.31*glass;
   vec3 env=texture(rift,uv).rgb;
   float shine=pow(max(0.,sin(n*4.+glass.x*2.+glass.y)),12.);
   vec3 c=env*(.24+.84*facet)+tint*(.023+.21*shine);
@@ -188,7 +198,7 @@ void main(){
   }
   // Through the smoked bevels, refract a sliver of the nearby horizon.
   vec2 screen=gl_FragCoord.xy/vec2(view.x*view.z,view.z);
-  vec2 bend=vec2(.052*angle+.105*(facet-.5),.051*sin(n));
+  vec2 bend=vec2(.052*angle+.105*(facet-.5),.051*optics.x);
   vec2 horizon=clamp(vec2(fract(screen.x*2.),1.-screen.y)+bend,.02,.98);
   vec3 refraction=texture(primary,vec2(horizon.x,(horizon.y+right)*.5)).rgb;
   c+=refraction*(id<0 ? .56 : .19);

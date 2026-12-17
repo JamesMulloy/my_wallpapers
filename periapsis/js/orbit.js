@@ -32,7 +32,6 @@ function createOrbit(gl, images) {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
   }
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
   for (const [name,img] of Object.entries(images)) {
     sampler(name,false);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
@@ -47,15 +46,20 @@ function createOrbit(gl, images) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
 
-  // One record per quad. Reuse the same buffer for the entire flight.
-  const data = new Float32Array(12*4096);
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
-  for (let i=0;i<3;i++) {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,i*16);
-    gl.vertexAttribDivisor(i,1);
+  function batch(source,usage) {
+    const vao=gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,source,usage);
+    for (let i=0;i<3;i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,i*16);
+      gl.vertexAttribDivisor(i,1);
+    }
+    return vao;
   }
+  const data = new Float32Array(12*64);
   let at = 0;
   function quad(kind,x,y,w,h,angle=0,alpha=1,id=0,r=1,g=1,b=1) {
     data[at++]=x; data[at++]=y; data[at++]=w; data[at++]=h;
@@ -69,17 +73,22 @@ function createOrbit(gl, images) {
   const {sin,cos,pow} = Math;
   const wrap = n => n-Math.floor(n);
   const scatter = () => (random()+random()+random()-1.5);
-  const belt = Array.from({length: 760},(_,i) => {
-    const a = random(), depth = pow(random(),3);
-    return {
-      x: a, y: scatter()*(95+depth*340), speed: 3+depth*14+random()*2,
-      size: 2+pow(depth,2)*(10+random()*29), id: i%6, spin: scatter()*.022,
-      angle: scatter()*2.5, aspect:(.65+random()*.5)*(a<.25?-1:1), alpha:.45+random()*.54
-    };
-  });
-  const grit = Array.from({length: 1150},() => ({
-    x:random(), y:scatter()*145, size:1+random()*4, rate:3+random()*8, phase:random()*6.28
-  }));
+  const gritCount=1150, beltCount=760;
+  const firstGrit=1, firstRock=firstGrit+gritCount, backgroundCount=firstRock+beltCount;
+  const seeds=new Float32Array(12*backgroundCount);
+  for (let i=0;i<beltCount;i++) {
+    const x=random(), depth=pow(random(),3);
+    const y=scatter()*(95+depth*340), speed=3+depth*14+random()*2;
+    const size=2+depth*depth*(10+random()*29), spin=scatter()*.022;
+    const angle=scatter()*2.5, aspect=(.65+random()*.5)*(x<.25?-1:1);
+    seeds.set([x,y,size*aspect,size, angle,-2,i%6,speed, spin,0,0,.45+random()*.54],12*(firstRock+i));
+  }
+  for (let i=0;i<gritCount;i++) {
+    const x=random(), y=scatter()*145, size=1+random()*4;
+    seeds.set([x,y,size*1.6,size, -.22,-1,0,3+random()*8, random()*6.28,0,0,0],12*(firstGrit+i));
+  }
+  const background=batch(seeds,gl.STATIC_DRAW);
+  const ships=batch(data.byteLength,gl.DYNAMIC_DRAW);
   // A few very close rocks at the margins frame the ship. Drift them on
   // independent orbits, keeping the line of sight to the bridge clear.
   const near = [
@@ -140,22 +149,6 @@ function createOrbit(gl, images) {
     gl.uniform3f(moon,mx,my,radius);
     gl.uniform2f(sun,cos(theta),sin(theta));
     at=0;
-    quad(0,span/2,h/2,span+2,h+2);
-    if (S.debris) {
-      const line = (x) => my+.55*radius-(x-mx)*.225;
-      for (const g of grit) {
-        const x=wrap(g.x+t*g.rate/(span+180))*(span+180)-90-dx*.45;
-        light(x,line(x)+g.y-dy*.2,g.size*1.6,g.size,white,.32+.19*sin(t*.74+g.phase),-.22);
-      }
-      for (const rock of belt) {
-        const x=wrap(rock.x+t*rock.speed/(span+220))*(span+220)-110-dx*.55;
-        const y=line(x)+rock.y-dy*.3;
-        const d=rock.size;
-        const shade=.45+.51*Math.min(1,Math.abs(x-mx)/radius);
-        if (d<5) light(x,y,d,d,white,rock.alpha*.32);
-        else quad(2,x,y,d*rock.aspect,d,rock.angle+sin(t*rock.spin)*.78,rock.alpha,rock.id,shade,shade,.92);
-      }
-    }
     if (S.escorts) convoy(t,span,h*.57-dy*.65);
     const width=Math.min(span*.458,1260,h*1.3);
     const x=span*(.704+.036*dual)+22*sin(t*.151)-dx;
@@ -174,6 +167,9 @@ function createOrbit(gl, images) {
       const start=Math.floor(i*sw/panels), end=Math.floor((i+1)*sw/panels);
       gl.viewport(start,0,end-start,sh);
       gl.uniform4f(camera,start/sw*w+i*gap,0,(end-start)/sw*w,h);
+      gl.bindVertexArray(background);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,S.debris ? backgroundCount : firstGrit);
+      gl.bindVertexArray(ships);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,at/12);
     }
   };

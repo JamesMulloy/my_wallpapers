@@ -15,7 +15,10 @@ W.persist = c => {
   const m = c.getContext('2d');
   m.save(); m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-over'; m.globalAlpha = 1; m.filter = 'none';
   m.fillStyle = 'rgba(255,255,255,0.02)'; m.fillRect(0, 0, 1, 1); m.restore();
-  if (!persisted.includes(c)) persisted.push(c);
+  if (!persisted.includes(c)) {
+    c.addEventListener('contextrestored', W.onRestore);
+    persisted.push(c);
+  }
 };
 W.unpersistAll = () => { persisted.length = 0; };
 // Rebuilds run as a series of steps. Each call to W.step yields to the event loop once the current slice has
@@ -56,7 +59,7 @@ W.start = (defaults, build) => {
   }
   function frame(now) {
     pending = 0;
-    if (!paused) schedule();
+    if (!paused && S.speed && !W.building && (S.birds || S.mist || S.motes)) schedule();
     if (!render || W.building || (!paused && now < target - 250 / fps)) return;
     target = (target && target > now - 1000 / fps ? target : now) + 1000 / fps;
     if (!paused && last) time += Math.min(now - last, 100) * S.speed / 100000;
@@ -96,14 +99,19 @@ W.start = (defaults, build) => {
   }
   window.wallpaperPropertyListener = {
     applyUserProperties(props) {
-      let changed = false;
+      let paletteChanged = false, changed = false;
       for (const k of Object.keys(S)) {
         if (!props[k] || S[k] === props[k].value) continue;
+        if (k === 'speed' && !S.speed) last = target = 0;
         S[k] = props[k].value;
-        if (k === 'palette') changed = true;
+        changed = true;
+        if (k === 'palette') paletteChanged = true;
       }
-      if (changed) rebuild(80);
-      else schedule();
+      if (paletteChanged) rebuild(80);
+      else if (changed) {
+        target = 0;
+        schedule();
+      }
     },
     applyGeneralProperties(props) {
       if (props.fps > 0) { fps = props.fps; target = 0; }
@@ -117,6 +125,7 @@ W.start = (defaults, build) => {
       }
     }
   };
+  W.onRestore = () => rebuild();
   addEventListener('resize', () => rebuild(125));
   cv.addEventListener('contextrestored', () => rebuild());
   document.addEventListener('visibilitychange', () => {

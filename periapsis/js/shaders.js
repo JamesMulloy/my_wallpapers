@@ -7,18 +7,43 @@ layout(location=0) in vec4 rect;
 layout(location=1) in vec4 params;
 layout(location=2) in vec4 tint;
 uniform vec4 camera;
+uniform vec3 moon;
+uniform vec2 drift;
+uniform float t, extent;
 out vec2 uv;
 out vec2 world;
 flat out vec3 fx;
 flat out vec4 color;
 void main() {
   uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vec2 p = (uv - .5) * rect.zw;
-  float c = cos(params.x), s = sin(params.x);
-  world = rect.xy + mat2(c,s,-s,c)*p;
+  vec4 box=rect;
+  float angle=params.x;
+  fx=params.yzw;
+  color=tint;
+  if (fx.x==0.) {
+    box=vec4(extent*.5,camera.w*.5,extent+2.,camera.w+2.);
+  } else if (fx.x<0.) {
+    bool grit=fx.x==-1.;
+    float speed=params.w, phaseOrSpin=tint.r;
+    float margin=grit ? 90. : 110.;
+    float span=extent+2.*margin;
+    box.x=fract(rect.x+t*speed/span)*span-margin-drift.x*(grit ? .45 : .55);
+    box.y=moon.y+.55*moon.z-(box.x-moon.x)*.225+rect.y-drift.y*(grit ? .2 : .3);
+    if (grit || rect.w<5.) {
+      fx.x=4.;
+      if (!grit) box.z=rect.w;
+      color=vec4(1.,.92,.8,grit ? .32+.19*sin(t*.74+phaseOrSpin) : tint.a*.32);
+    } else {
+      fx.x=2.;
+      angle+=sin(t*phaseOrSpin)*.78;
+      float shade=.45+.51*min(1.,abs(box.x-moon.x)/moon.z);
+      color=vec4(shade,shade,.92,tint.a);
+    }
+  }
+  vec2 p = (uv - .5) * box.zw;
+  float c = cos(angle), s = sin(angle);
+  world = box.xy + mat2(c,s,-s,c)*p;
   gl_Position = vec4((world-camera.xy)/camera.zw * vec2(2.,-2.) + vec2(-1.,1.),0.,1.);
-  fx = params.yzw;
-  color = tint;
 }`;
 
 const fragment = `#version 300 es
@@ -50,38 +75,45 @@ vec3 planet(vec3 bg, vec2 q) {
   float facing = dot(sun,n);
   float facing01 = .5 + .5*facing;
   float incidence = facing01*facing01*facing01*(.38+.62*exposure);
-  float angle = atan(n.y,n.x);
   float rim = abs(edge);
-  // The corona stretches out along radial magnetic streamers. Sampling in
-  // turns keeps both sides of the polar seam on identical noise texels.
-  vec2 polar = vec2(angle*40.743665, edge*4.-t*.092);
-  float arc = noise(n*7.+vec2(t*.081,edge*2.));
-  polar.x += arc*edge*3.;
-  float plume = .46*arc + .34*noise(polar) + .2*noise(polar*vec2(4.,2.));
-  float whorls = noise(n*46.+vec2(t*.14,edge*48.));
-  float plasma = noise(n*154.+whorls*2.3+vec2(edge*60.,-t*.26));
-  float ray = max(0.,plume-.22);
-  float falloff = exp2(-max(0.,edge)*(6.6-3.7*ray));
-  bg += amber * (.12+incidence*1.2) * falloff * (.27+ray*ray*2.6);
-  bg += vec3(.43,.118,.035)*facing01*(.54+.46*exposure)*exp2(-max(0.,edge)*1.84);
-  // Earthshine grazes the cold side of the occulting body.
-  float terminator = sqrt(max(0.,1.-r*r));
-  vec2 stone = q*8. + terminator*vec2(3.,-1.) + vec2(.014*t,0.);
-  stone += noise(stone*1.4)*1.6;
-  float albedo = noise(stone)*.49 + noise(stone*4.)*.28 + noise(stone*17.)*.23;
-  vec3 night = vec3(.015,.019,.036) + vec3(.029,.072,.114)
-             * (1.-facing01)*(.06 + 2.9*albedo*albedo)*exp2(-rim*3.9);
-  night += amber * (.09+albedo*.1)*incidence*exp2(-rim*7.);
   float aa = .65/moon.z;
   float occlusion = 1.-smoothstep(-aa,aa,edge);
-  vec3 col = mix(bg,night,occlusion);
-  float flame = max(0.,whorls+plasma*.6-.43);
-  float width = (.002+.024*incidence*incidence)*(.77+.56*flame);
-  col += (1.-occlusion)*gold*(.22+1.3*incidence)*exp2(-max(0.,edge-width)*110.);
-  col += (1.-occlusion)*amber*flame*incidence*exp2(-max(0.,edge-width)*36.);
+  // The corona stretches out along radial magnetic streamers. Sampling in
+  // turns keeps both sides of the polar seam on identical noise texels.
+  if (edge > -aa) {
+    float angle = atan(n.y,n.x);
+    vec2 polar = vec2(angle*40.743665, edge*4.-t*.092);
+    float arc = noise(n*7.+vec2(t*.081,edge*2.));
+    polar.x += arc*edge*3.;
+    float plume = .46*arc + .34*noise(polar) + .2*noise(polar*vec2(4.,2.));
+    float ray = max(0.,plume-.22);
+    float falloff = exp2(-max(0.,edge)*(6.6-3.7*ray));
+    bg += amber * (.12+incidence*1.2) * falloff * (.27+ray*ray*2.6);
+    bg += vec3(.43,.118,.035)*facing01*(.54+.46*exposure)*exp2(-max(0.,edge)*1.84);
+  }
+  vec3 col=bg;
+  // Earthshine grazes the cold side of the occulting body.
+  if (edge < aa) {
+    float terminator = sqrt(max(0.,1.-r*r));
+    vec2 stone = q*8. + terminator*vec2(3.,-1.) + vec2(.014*t,0.);
+    stone += noise(stone*1.4)*1.6;
+    float albedo = noise(stone)*.49 + noise(stone*4.)*.28 + noise(stone*17.)*.23;
+    vec3 night = vec3(.015,.019,.036) + vec3(.029,.072,.114)
+               * (1.-facing01)*(.06 + 2.9*albedo*albedo)*exp2(-rim*3.9);
+    night += amber * (.09+albedo*.1)*incidence*exp2(-rim*7.);
+    col=mix(bg,night,occlusion);
+  }
+  if (edge > -aa && edge < max(.75,aa+.04)) {
+    float whorls = noise(n*46.+vec2(t*.14,edge*48.));
+    float plasma = noise(n*154.+whorls*2.3+vec2(edge*60.,-t*.26));
+    float flame = max(0.,whorls+plasma*.6-.43);
+    float width = (.002+.024*incidence*incidence)*(.77+.56*flame);
+    col += (1.-occlusion)*gold*(.22+1.3*incidence)*exp2(-max(0.,edge-width)*110.);
+    col += (1.-occlusion)*amber*flame*incidence*exp2(-max(0.,edge-width)*36.);
+    col += ivory*(1.-smoothstep(width-aa,width+aa,edge))*(1.-occlusion)*(.22+1.6*incidence);
+  }
   col += mix(vec3(.15,.35,.52),gold,facing01)*(.37+.8*incidence)*exp2(-rim*210.);
   col += amber*(.035+.3*incidence)*exp2(-rim*23.);
-  col += ivory*(1.-smoothstep(width-aa,width+aa,edge))*(1.-occlusion)*(.22+1.6*incidence);
   return col;
 }
 

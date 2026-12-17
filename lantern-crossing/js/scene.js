@@ -1,7 +1,7 @@
 'use strict';
 
 function createScene(renderer) {
-  const { tri, strip, sprite } = renderer;
+  const { tri, strip, sprite, visible } = renderer;
   const { sin, cos, PI, abs, max, min } = Math;
   const tau = PI * 2;
   const fract = x => x - Math.floor(x);
@@ -139,6 +139,7 @@ function createScene(renderer) {
       const a = clamp((1550-x)/175)*clamp((x-150)/170)*.96;
       if (!a) continue;
       const s = .71 + .18*cos(i*5) + .31*cos((x-475)*.004);
+      if (!visible(x, y, 21*s, 28*s)) continue;
       const beat = t*(5.7+.06*i)+i*4;
       const flap = clamp(.62 + .54*sin(t*.87+i*2));
       const shoulder = .17 + flap*.94*sin(beat);
@@ -251,13 +252,14 @@ function createScene(renderer) {
       const sway = t*rate*1.46 + x;
       const cx = x - 396*f + sin(sway)*18 + sin(7*f+p*52)*52 - view.dx*s*.21;
       const cy = -36 + 806*f + 9*sin(sway*1.9) - view.dy*s*.21;
-      if (cx < -18 || cx > 2190) continue;
+      if (cx < -18 || cx > 2190 || !visible(cx, cy, 2*s, 2*s)) continue;
       const angle = sway*.64 + sin(sway)*.73;
       const ca = cos(angle)*s, sa = sin(angle)*s, roll = cos(sway*1.78);
+      const fold = .26*sin(sway*1.78);
       let lastX, lastY;
       for (let i = 0; i < maple.length; i++) {
         const [u,v] = maple[i];
-        const xx = u*roll + abs(u)*.26*sin(sway*1.78);
+        const xx = u*roll + abs(u)*fold;
         const px = cx + ca*xx - sa*v, py = cy + sa*xx + ca*v;
         const lum = .61+.26*abs(roll)+.12*sin(i*2+x);
         color[0] = lum; color[1] = lum*(.078+.17*p); color[2] = .055;
@@ -268,6 +270,7 @@ function createScene(renderer) {
   }
 
   return function draw(t, view, settings) {
+    renderer.begin(view);
     light(t);
     valley(t, settings.mist, view);
     if (settings.birds) flock(t, view);

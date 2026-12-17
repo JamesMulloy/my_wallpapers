@@ -14,19 +14,22 @@ function createRenderer(gl) {
   }
 
   attach(gl.VERTEX_SHADER, `#version 300 es
-    layout(location=0) in vec4 positionUV;
-    layout(location=1) in vec4 tint;
-    layout(location=2) in float effect;
+    layout(location=0) in vec4 topEdge;
+    layout(location=1) in vec4 bottomEdge;
+    layout(location=2) in vec4 tint;
+    layout(location=3) in vec3 effect;
     uniform vec4 camera;
     out vec2 uv;
     out vec4 color;
     flat out int kind;
     void main() {
-      vec2 p = (positionUV.xy - camera.xy) / camera.zw;
+      bool right = (gl_VertexID & 1) != 0;
+      vec4 edge = gl_VertexID < 2 ? topEdge : bottomEdge;
+      vec2 p = ((right ? edge.zw : edge.xy) - camera.xy) / camera.zw;
       gl_Position = vec4(p * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
-      uv = positionUV.zw;
+      uv = vec2(right ? 1. : -1., gl_VertexID < 2 ? effect.y : effect.z);
       color = tint;
-      kind = int(effect);
+      kind = int(effect.x);
     }
   `);
   attach(gl.FRAGMENT_SHADER, `#version 300 es
@@ -88,13 +91,15 @@ function createRenderer(gl) {
   gl.useProgram(program);
   const camera = gl.getUniformLocation(program, 'camera');
   const time = gl.getUniformLocation(program, 'time');
-  const data = new Float32Array(9 * 32768);
+  const floatsPerStrip = 15;
+  let data = new Float32Array(floatsPerStrip * 1024);
   let cursor = 0;
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, i === 2 ? 1 : 4, gl.FLOAT, false, 36, i * 16);
+    gl.vertexAttribPointer(i, i === 3 ? 3 : 4, gl.FLOAT, false, floatsPerStrip * 4, i * 16);
+    gl.vertexAttribDivisor(i, 1);
   }
 
   const noise = new Uint8Array(128 * 128);
@@ -109,29 +114,38 @@ function createRenderer(gl) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-  function point(x, y, u, v, c, a, fx) {
-    data[cursor++] = x; data[cursor++] = y;
-    data[cursor++] = u; data[cursor++] = v;
-    data[cursor++] = c[0]; data[cursor++] = c[1]; data[cursor++] = c[2];
-    data[cursor++] = a; data[cursor++] = fx;
-  }
-
   function tri(x, y, x1, y1, x2, y2, c, a = 1) {
-    point(x, y, 0, 0, c, a, 0);
-    point(x1, y1, 0, 0, c, a, 0);
-    point(x2, y2, 0, 0, c, a, 0);
+    strip(x, y, x1, y1, x2, y2, x2, y2, c, a);
   }
 
   function strip(x1, y1, x2, y2, x3, y3, x4, y4, c, a, fx = 0, v0 = -1, v1 = 1) {
-    point(x1, y1, -1, v0, c, a, fx);
-    point(x2, y2,  1, v0, c, a, fx);
-    point(x3, y3, -1, v1, c, a, fx);
-    point(x3, y3, -1, v1, c, a, fx);
-    point(x2, y2,  1, v0, c, a, fx);
-    point(x4, y4,  1, v1, c, a, fx);
+    if (cursor === data.length) {
+      const more = new Float32Array(data.length * 2);
+      more.set(data);
+      data = more;
+      gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+    }
+    data[cursor++] = x1; data[cursor++] = y1;
+    data[cursor++] = x2; data[cursor++] = y2;
+    data[cursor++] = x3; data[cursor++] = y3;
+    data[cursor++] = x4; data[cursor++] = y4;
+    data[cursor++] = c[0]; data[cursor++] = c[1]; data[cursor++] = c[2];
+    data[cursor++] = a; data[cursor++] = fx;
+    data[cursor++] = v0; data[cursor++] = v1;
+  }
+
+  let left, right, top, bottom;
+  function begin(view) {
+    left = view.x; right = left + view.width + view.gap;
+    top = view.y; bottom = top + view.height;
+  }
+
+  function visible(x, y, rx, ry) {
+    return x+rx >= left && x-rx <= right && y+ry >= top && y-ry <= bottom;
   }
 
   function sprite(x, y, rx, ry, c, a, fx = 1, angle = 0) {
+    if (!visible(x, y, angle ? rx+ry : rx, angle ? rx+ry : ry)) return;
     const co = Math.cos(angle), si = Math.sin(angle);
     const dx = rx * co, dy = rx * si, sx = -ry * si, sy = ry * co;
     strip(x-dx-sx, y-dy-sy, x+dx-sx, y+dy-sy, x-dx+sx, y-dy+sy, x+dx+sx, y+dy+sy, c, a, fx);
@@ -150,9 +164,9 @@ function createRenderer(gl) {
       const end = Math.floor((i + 1) * w / count);
       gl.viewport(start, 0, end - start, h);
       gl.uniform4f(camera, x + start/w * width + i*gap, y, width*(end-start)/w, height);
-      gl.drawArrays(gl.TRIANGLES, 0, cursor / 9);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cursor / floatsPerStrip);
     }
     cursor = 0;
   }
-  return { tri, strip, sprite, flush };
+  return { begin, visible, tri, strip, sprite, flush };
 }

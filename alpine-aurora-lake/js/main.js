@@ -49,7 +49,8 @@
       const quality = W.S.quality, seed = W.S.seed;
       const scale = { high: Math.min(window.devicePixelRatio || 1, 1.5), medium: 0.85, low: 0.67 }[quality] || 0.85;
       const maxCanvas = Math.max(256, Math.floor(W.GL.maxTexSize() / 1.35));
-      const maxPixels = { high: 5.6e6, medium: 3.2e6, low: 1.8e6 }[quality] || 3.2e6;
+      const maxPixels = window.__driftwall?.softwareRendering ? 1.1e6
+        : { high: 5.6e6, medium: 3.2e6, low: 1.8e6 }[quality] || 3.2e6;
       const rawW = Math.max(2, Math.round(innerWidth * scale));
       const rawH = Math.max(2, Math.round(innerHeight * scale));
       const capScale = Math.min(1, maxCanvas / rawW, maxCanvas / rawH, Math.sqrt(maxPixels / (rawW * rawH)));
@@ -132,8 +133,8 @@
       let rebuild = false;
       for (const k in p) {
         if (!(k in W.S)) continue;
+        if ((k === 'seed' || k === 'quality') && W.S[k] !== p[k].value) rebuild = true;
         W.S[k] = p[k].value;
-        if (k === 'seed' || k === 'quality') rebuild = true;
         if (k === 'timemode' || k === 'timespeed') W.simStart = Date.now();
       }
       if (rebuild) rebuildSoon(500);
@@ -198,7 +199,7 @@
     lastT = now;
     if (acc < minDt * 0.75) return;
     acc = W.clamp(acc - minDt, -minDt * 0.5, minDt);
-    const dt = Math.min(now - lastDraw, 100) / 1000;
+    const dt = Math.min(now - lastDraw, window.__driftwall?.softwareRendering ? 250 : 100) / 1000;
     lastDraw = now;
     t += dt;
 

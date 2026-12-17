@@ -71,8 +71,8 @@ void main(){
     vec3 normal=normalize(cross(dFdx(point),dFdy(point)));
     vec3 n=normalize(mix(normal,normalize(point),.42));
     vec2 st=.08*(body.xy+vec2(.39,.82)*body.z)+uv;
-    float textureValue=texture(stone,st).g;
-    float relief=textureValue-texture(stone,st,1.75).g;
+    float textureValue=texture(stone,st).r;
+    float relief=textureValue-texture(stone,st,1.75).r;
     float lit=dot(n,vec3(.964,.221,.09))+relief*1.8;
     float back=max(0.,dot(n,vec3(.46,.8,-.13)));
     vec3 key=vec3(1.014,.977,.923)*pow(max(0.,lit),.78);

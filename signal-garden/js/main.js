@@ -14,15 +14,17 @@
   function request() {
     if (!pending) pending = requestAnimationFrame(frame);
   }
+  function wake() {
+    if (!paused) request();
+  }
   function rebuild() {
     dirty = true;
     request(); // A single fresh frame is also needed on a paused monitor resize.
   }
   function frame(now) {
     pending = 0;
-    if (!paused && (S.speed > 0 || S.reactive)) request();
     const interval = 1000 / fps;
-    if (!dirty && now < next - interval * 0.25) return;
+    if (!dirty && now < next - interval * 0.25) return wake();
     const dt = paused || !last ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     next = Math.max(next + interval, now + 0.5 * interval);
@@ -39,15 +41,22 @@
       const scale = Math.min(devicePixelRatio, limit / Math.max(panelW, panelH, 1));
       canvas.width = Math.max(1, Math.round(innerWidth * scale));
       canvas.height = Math.max(1, Math.round(innerHeight * scale));
-      W.init(ctx, canvas.width, canvas.height, wide, stacked);
+      W.init(ctx, canvas.width, canvas.height, wide, stacked, wake, rebuild);
     }
-    W.draw(ctx, t, dt);
+    const responding = W.draw(ctx, t, dt);
+    if (S.speed > 0 || responding) wake();
   }
 
   window.wallpaperPropertyListener = {
     applyUserProperties(props) {
-      for (const key in props) if (Object.hasOwn(S, key)) S[key] = props[key].value;
-      rebuild();
+      for (const key in props) {
+        if (!Object.hasOwn(S, key) || S[key] === props[key].value) continue;
+        S[key] = props[key].value;
+        if (key === 'speed') {
+          last = next = 0;
+          if (S.speed > 0) wake();
+        } else rebuild();
+      }
     },
     applyGeneralProperties(props) {
       if (props.fps > 0) { fps = props.fps; next = 0; }

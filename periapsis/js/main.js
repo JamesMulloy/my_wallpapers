@@ -12,7 +12,6 @@ window.W = { building: true };
   const ranges = { bezel:[0,200], parallax:[0,100], speed:[0,200], thrust:[0,125], brightness:[25,100] };
   const budgets = { low:2e6, medium:4.2e6, high:8.5e6 };
   const view = {dx:0,dy:0};
-  const images = {};
   let draw, pending=0, paused=false, last=null, elapsed=0, deadline=0, fps=30;
   let mouseX=0, mouseY=0;
 
@@ -31,7 +30,7 @@ window.W = { building: true };
     if (live && !window.__driftwall && now+1<deadline) return schedule();
     const interval=1000/fps;
     deadline=(deadline && now-deadline<interval ? deadline : now)+interval;
-    const dt=last===null?0:Math.max(0,Math.min(150,now-last));
+    const dt=last===null?0:Math.max(0,Math.min(window.__driftwall?.softwareRendering ? 250 : 150,now-last));
     last=now;
     if (live) elapsed+=dt*S.speed/100000;
     const mx=mouseX*S.parallax*.38-view.dx, my=mouseY*S.parallax*.23-view.dy;
@@ -40,7 +39,7 @@ window.W = { building: true };
     view.dx+=k*mx;
     view.dy+=k*my;
     draw(elapsed,view,S);
-    canvas.classList.add('live');
+    if (!canvas.classList.contains('live')) canvas.classList.add('live');
     if (live && (S.speed || moving)) schedule();
     else last=null;
   }
@@ -90,24 +89,35 @@ window.W = { building: true };
   document.addEventListener('visibilitychange',refresh);
   apply(Object.fromEntries(Array.from(new URLSearchParams(location.search),([k,value])=>[k,{value}])));
 
-  function initialize() {
-    if (gl.isContextLost()) return;
-    draw=createOrbit(gl,images);
-    W.building=false;
-    resize();
+  let generation=0;
+  async function initialize() {
+    const current=++generation;
+    W.building=true;
+    const images={};
+    try {
+      const results=await Promise.allSettled(Object.entries(plates).map(async ([name,src])=>{
+        const response=await fetch(src);
+        images[name]=await createImageBitmap(await response.blob(),{premultiplyAlpha:'premultiply'});
+      }));
+      if (current!==generation || gl.isContextLost()) return;
+      const failed=results.find(result=>result.status==='rejected');
+      if (failed) throw failed.reason;
+      draw=createOrbit(gl,images);
+      W.building=false;
+      resize();
+    } catch (error) {
+      if (current===generation) { W.building=false; console.error(error); }
+    } finally {
+      for (const image of Object.values(images)) image.close();
+    }
   }
-  // Data URLs keep texture uploads origin-clean even when opened via file://.
-  const ready=Promise.all(Object.keys(plates).map(async name=>{
-    const img=images[name]=new Image();
-    img.src=plates[name];
-    await img.decode();
-    delete plates[name];
-  }));
-  canvas.addEventListener('webglcontextlost',e=>{
-    e.preventDefault();
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    generation++;
     draw=null;
+    W.building=false;
     canvas.classList.remove('live');
   });
-  canvas.addEventListener('webglcontextrestored',()=>ready.then(initialize));
-  ready.then(initialize).catch(err=>{W.building=false;console.error(err);});
+  canvas.addEventListener('webglcontextrestored',initialize);
+  initialize();
 })();

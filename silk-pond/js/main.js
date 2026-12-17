@@ -46,7 +46,7 @@
     timer = setTimeout(() => requestAnimationFrame(rebuild), 100);
   }
   function tick(now) {
-    if (paused) return;
+    if (paused || !settings.speed) return;
     frameId = requestAnimationFrame(tick);
     const period = 1000 / fps;
     if (now < deadline - period * .25) return;
@@ -57,15 +57,26 @@
   }
   window.wallpaperPropertyListener = {
     applyUserProperties(props) {
-      for (const key in props) set(key, props[key].value);
-      if (paused) render(ctx, t);
+      const speed = settings.speed;
+      let changed = false;
+      for (const key in props) {
+        const previous = settings[key];
+        set(key, props[key].value);
+        if (settings[key] !== previous) changed = true;
+      }
+      if (changed && (paused || !settings.speed)) render(ctx, t);
+      if (!paused && !speed && settings.speed) {
+        cancelAnimationFrame(frameId);
+        last = deadline = 0;
+        frameId = requestAnimationFrame(tick);
+      }
     },
     applyGeneralProperties(props) { if (props.fps > 0) fps = props.fps; },
     setPaused(next) {
       if (paused === next) return;
       paused = next;
       cancelAnimationFrame(frameId);
-      if (!paused) {
+      if (!paused && settings.speed) {
         last = deadline = 0;
         frameId = requestAnimationFrame(tick);
       }
@@ -74,5 +85,5 @@
   addEventListener('resize', rebuildSoon);
   cv.addEventListener('contextrestored', rebuildSoon);
   rebuild();
-  frameId = requestAnimationFrame(tick);
+  if (settings.speed) frameId = requestAnimationFrame(tick);
 })();

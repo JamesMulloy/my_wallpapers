@@ -2,6 +2,7 @@
 // physically-based Fresnel water reflection + GGX glitter + winter black ice, foreground breeze sway, 1/8-res bloom, and ACES filmic output.
 W.Compose = (() => {
   let aboveFBO = null, sceneFBO = null, bloomA = null, bloomB = null;
+  let lastFront = 0;
 
   const FRAG_ABOVE = `#version 300 es
 precision highp float;
@@ -15,6 +16,7 @@ uniform highp sampler2D uCloudTex;
 uniform sampler2D uTerrainAlb;
 uniform sampler2D uTerrainNorm;
 uniform sampler2D uTerrainAux;
+uniform float uTerrainVScale;
 uniform sampler2D uShoreTex;
 uniform sampler2D uShoreEmitTex;
 uniform vec4 uEmitRect;   // cropped emission region in source pixels (x, y bottom-up, w, h)
@@ -206,8 +208,8 @@ void main() {
   vec2 uvS = vec2((vUv.x + uParNorm * 0.022 + uMargins.y) / (1.0 + 2.0 * uMargins.y), vUv.y / 0.34);
   vec4 shore = (vUv.y <= 0.345 && uvS.y >= 0.0 && uvS.y <= 1.0) ? texture(uShoreTex, uvS) : vec4(0.0);
 
-  vec2 uvT = vec2((vUv.x + uParNorm * 0.018 + uMargins.x) / (1.0 + 2.0 * uMargins.x), vUv.y);
-  vec4 gAlb = shore.a < 0.995 ? texture(uTerrainAlb, uvT) : vec4(0.0);
+  vec2 uvT = vec2((vUv.x + uParNorm * 0.018 + uMargins.x) / (1.0 + 2.0 * uMargins.x), vUv.y * uTerrainVScale);
+  vec4 gAlb = shore.a < 0.995 && uvT.y <= 1.0 ? texture(uTerrainAlb, uvT) : vec4(0.0);
   float cov = gAlb.a;
 
   vec3 col = vec3(0.0);
@@ -311,7 +313,7 @@ void main() {
 }
 `;
 
-  const FRAG_SCENE = `#version 300 es
+  const SCENE = `#version 300 es
 precision highp float;
 in vec2 vUv;
 out vec4 outCol;
@@ -339,7 +341,6 @@ uniform vec3 uSunColor; // pre-linearized on CPU
 uniform float uSunUp;
 uniform float uSunElev;
 uniform float uLight;
-uniform float uNight;
 uniform float uGolden;
 uniform float uGloom;
 uniform float uIce;
@@ -352,7 +353,6 @@ uniform float uHdrScale;
 uniform float uLightning;
 
 vec3 toLin(vec3 c) { return c * c; }
-vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
 const mat2 WR1 = mat2( 0.9816,  0.1908, -0.1908,  0.9816); // +11 deg
 const mat2 WR2 = mat2( 0.8746, -0.4848,  0.4848,  0.8746); // -29 deg
@@ -361,7 +361,7 @@ const mat2 WR4 = mat2( 0.3907, -0.9205,  0.9205,  0.3907); // -67 deg
 const float W_ZERO = 128.0 / 255.0;
 
 // Compute 3D lake surface normal from 4 rotated multi-scale wave fetches (8 analytical octaves) + active ripples.
-vec3 waterNormal(vec2 wp, float d, float chop, vec2 rightXZ, vec2 fwdXZ) {
+vec3 waterNormal(vec2 uv, vec2 wp, float d, float chop, vec2 rightXZ, vec2 fwdXZ) {
   float t = uTime;
   vec2 g1 = ((texture(uWaterTex, WR1 * (wp * vec2(0.30, 0.44)) + vec2(t * 0.011, t * 0.015)).rg - W_ZERO) * 2.0) * WR1;
   vec2 g2 = ((texture(uWaterTex, WR2 * (wp * vec2(0.62, 0.92)) + vec2(-t * 0.017, t * 0.021)).ba - W_ZERO) * 2.0) * WR2;
@@ -381,9 +381,10 @@ vec3 waterNormal(vec2 wp, float d, float chop, vec2 rightXZ, vec2 fwdXZ) {
     if (i >= uRippleCount) break;
     vec4 rp = uRipples[i];
     if (rp.w < 0.02) continue;
-    vec2 diff = vec2((vUv.x - rp.x) * uAspect, vUv.y - rp.y);
-    float dist = length(diff);
+    vec2 diff = vec2((uv.x - rp.x) * uAspect, uv.y - rp.y);
     float rad = 0.008 + rp.z * 0.045;
+    if (max(abs(diff.x), abs(diff.y)) > rad + 0.021) continue;
+    float dist = length(diff);
     float rb = (dist - rad) / 0.007;
     float band = exp(-rb * rb) * exp(-rp.z * 1.25) * rp.w;
     if (band > 0.002 && dist > 0.0001) {
@@ -404,30 +405,33 @@ float ggxSpecular(vec3 N, vec3 V, vec3 L, float rough) {
   return a2 / max(0.0001, 3.14159 * d * d);
 }
 
-void main() {
+vec3 sceneColor(vec2 uv) {
   vec3 col;
 
   // Bend the base of the shore and its mirror about the same waterline.
-  float shoreX = (vUv.x - 0.5 + uParNorm * 0.022) * uAspect;
-  float bank = 0.5 + 0.32 * sin(shoreX * 6.0 + 0.7) + 0.18 * sin(shoreX * 13.0);
-  float waterline = uHzUv - bank * (0.012 + 0.002 * uParNormY);
-  if (vUv.y >= waterline) {
-    float bankBlend = 1.0 - smoothstep(waterline, waterline + 0.10, vUv.y);
-    float ay = (vUv.y - mix(uHzUv, waterline, bankBlend)) / (1.0 - uHzUv);
-    col = texture(uAboveTex, vec2(vUv.x, ay)).rgb * uHdrScale;
+  float waterline = uHzUv;
+  if (uv.y < uHzUv + 0.10) {
+    float shoreX = (uv.x - 0.5 + uParNorm * 0.022) * uAspect;
+    float bank = 0.5 + 0.32 * sin(shoreX * 6.0 + 0.7) + 0.18 * sin(shoreX * 13.0);
+    waterline -= bank * (0.012 + 0.002 * uParNormY);
+  }
+  if (uv.y >= waterline) {
+    float bankBlend = 1.0 - smoothstep(waterline, waterline + 0.10, uv.y);
+    float ay = (uv.y - mix(uHzUv, waterline, bankBlend)) / (1.0 - uHzUv);
+    col = texture(uAboveTex, vec2(uv.x, ay)).rgb * uHdrScale;
   } else {
-    float d = (waterline - vUv.y) / waterline;
-    float surfaceX = vUv.x + uParNorm * mix(0.022, 0.048, d);
+    float d = (waterline - uv.y) / waterline;
+    float surfaceX = uv.x + uParNorm * mix(0.022, 0.048, d);
     float surfaceDepth = d * (1.0 + uParNormY * 0.045 * d);
     float perspZ = 1.0 / (0.028 + surfaceDepth * 0.92);
-    float yaw = (vUv.x - 0.5) * (uAspect / uFocal);
+    float yaw = (uv.x - 0.5) * (uAspect / uFocal);
     float surfaceYaw = (surfaceX - 0.5) * (uAspect / uFocal);
     vec2 wp = vec2(sin(surfaceYaw), cos(surfaceYaw)) * (perspZ * 0.62);
     vec2 rightXZ = vec2(cos(yaw), -sin(yaw));
     vec2 fwdXZ = vec2(sin(yaw), cos(yaw));
 
     float chop = 1.0 + uGloom * 1.35;
-    vec3 N = waterNormal(wp, d, chop, rightXZ, fwdXZ);
+    vec3 N = waterNormal(uv, wp, d, chop, rightXZ, fwdXZ);
     vec3 V = normalize(vec3(-sin(yaw), d * 0.55 + 0.08, -cos(yaw)));
 
     float baseRefY = surfaceDepth * 0.68;
@@ -435,7 +439,7 @@ void main() {
     float nRight = dot(N.xz, rightXZ);
     float nFwd = dot(N.xz, fwdXZ);
     vec2 refUv = vec2(
-      clamp(vUv.x + nRight * dispScale * 0.28 * uParScaleX, 0.002, 0.998),
+      clamp(uv.x + nRight * dispScale * 0.28 * uParScaleX, 0.002, 0.998),
       clamp(baseRefY + nFwd * dispScale * 0.36, 0.002, 0.998)
     );
     vec3 refl = texture(uAboveTex, refUv).rgb * uHdrScale;
@@ -479,10 +483,12 @@ void main() {
     }
   }
 
-  // Sample entire foreground canvas width so high parallax shifts never clip banks or reeds
-  float swayMask = smoothstep(0.04, 0.45, vUv.y);
-  float sway = sin(uTime * 1.45 + vUv.x * 11.0 + vUv.y * 5.0) * 0.0014 * swayMask * (1.0 + uGloom);
-  vec2 uvFg = vec2((vUv.x + sway + uParNorm * 0.048 + uMargins.z) / (1.0 + 2.0 * uMargins.z), vUv.y);
+  float center = (uv.x + uParNorm * 0.048 + uMargins.z) * uFgPack.w / (1.0 + 2.0 * uMargins.z);
+  float reach = 0.0028 * uFgPack.w;
+  if (center > uFgPack.x + reach && center < uFgPack.y - reach) return max(col, 0.0);
+  float swayMask = smoothstep(0.04, 0.45, uv.y);
+  float sway = sin(uTime * 1.45 + uv.x * 11.0 + uv.y * 5.0) * 0.0014 * swayMask * (1.0 + uGloom);
+  vec2 uvFg = vec2((uv.x + sway + uParNorm * 0.048 + uMargins.z) / (1.0 + 2.0 * uMargins.z), uv.y);
   float fgX = clamp(uvFg.x * uFgPack.w, 0.5, uFgPack.w - 0.5);
   vec4 fg = vec4(0.0);
   if (fgX < uFgPack.x - 0.5) fg = textureLod(uFgTex, vec2(fgX / uFgPack.z, uvFg.y), 0.0);
@@ -494,11 +500,35 @@ void main() {
     float lightB = smoothstep(-0.12, 0.28, uSunElev) * (1.0 - uGloom * 0.4);
     vec3 fLight = mix(fNight, fDay, lightB) * (1.0 - uGolden * 0.48);
     fLight = mix(fLight, vec3(0.50, 0.53, 0.58) * lightB, uGloom * 0.42);
-    vec3 fLit = fAlb * fLight + uSunColor * 0.06 * uGolden * smoothstep(0.15, 0.65, vUv.y);
+    vec3 fLit = fAlb * fLight + uSunColor * 0.06 * uGolden * smoothstep(0.15, 0.65, uv.y);
     col = mix(col, fLit, fg.a);
   }
 
-  outCol = vec4(max(col, 0.0) / uHdrScale, 1.0);
+  return max(col, 0.0);
+}
+`;
+
+  const BLOOM = `
+vec4 extractBloom(vec3 c) {
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float soft = clamp((lum - 0.58) / 0.65, 0.0, 1.0);
+  return vec4((c * soft * soft) / uHdrScale, 1.0);
+}
+`;
+
+  const FRAG_BLOOM_SCENE = SCENE + BLOOM + `
+uniform vec2 uSceneSize;
+void main() {
+  vec2 p = vUv * uSceneSize - 0.5;
+  vec2 f = fract(p);
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 4; ++i) {
+    vec2 corner = vec2(i & 1, i >> 1);
+    vec2 weight = mix(1.0 - f, f, corner);
+    vec2 uv = clamp(floor(p) + corner + 0.5, vec2(0.5), uSceneSize - 0.5) / uSceneSize;
+    c += sceneColor(uv) * (weight.x * weight.y);
+  }
+  outCol = extractBloom(c);
 }
 `;
 
@@ -508,11 +538,9 @@ in vec2 vUv;
 out vec4 outCol;
 uniform highp sampler2D uSceneTex;
 uniform float uHdrScale;
+${BLOOM}
 void main() {
-  vec3 c = texture(uSceneTex, vUv).rgb * uHdrScale;
-  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float soft = clamp((lum - 0.58) / 0.65, 0.0, 1.0);
-  outCol = vec4((c * soft * soft) / uHdrScale, 1.0);
+  outCol = extractBloom(texture(uSceneTex, vUv).rgb * uHdrScale);
 }
 `;
 
@@ -532,26 +560,16 @@ void main() {
 }
 `;
 
-  const FRAG_FINAL = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 outCol;
-
-uniform highp sampler2D uSceneTex;
+  const TONEMAP = `
 uniform highp sampler2D uBloomTex;
 uniform float uUseBloom;
-uniform float uHdrScale;
-uniform float uGolden;
 uniform float uNight;
-uniform float uSunElev;
-uniform float uLightning;
 
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
-void main() {
-  vec3 col = texture(uSceneTex, vUv).rgb * uHdrScale;
+vec4 toneMap(vec3 col) {
   if (uUseBloom > 0.5) {
     vec3 bloom = texture(uBloomTex, vUv).rgb * uHdrScale;
     col += bloom * (0.48 + 0.32 * uGolden);
@@ -574,7 +592,30 @@ void main() {
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   col += (ign - 0.5) / 255.0;
 
-  outCol = vec4(clamp(col, 0.0, 1.0), 1.0);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+  const FRAG_SCENE = SCENE + TONEMAP + `
+uniform bool uDirect;
+void main() {
+  vec3 col = sceneColor(vUv);
+  outCol = uDirect ? toneMap(col) : vec4(col / uHdrScale, 1.0);
+}
+`;
+
+  const FRAG_FINAL = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outCol;
+uniform highp sampler2D uSceneTex;
+uniform float uHdrScale;
+uniform float uGolden;
+uniform float uSunElev;
+uniform float uLightning;
+${TONEMAP}
+void main() {
+  outCol = toneMap(texture(uSceneTex, vUv).rgb * uHdrScale);
 }
 `;
 
@@ -595,13 +636,16 @@ void main() {
     try {
       GL.program('abovePass', FRAG_ABOVE);
       GL.program('scenePass', FRAG_SCENE);
-      GL.program('bloomExtract', FRAG_BLOOM_EXTRACT);
-      GL.program('bloomBlur', FRAG_BLOOM_BLUR);
       GL.program('finalPass', FRAG_FINAL);
       out.aboveFBO = GL.makeHDRFBO(w, aboveH, gl.LINEAR, gl.CLAMP_TO_EDGE, 1);
-      out.sceneFBO = GL.makeHDRFBO(w, h, gl.LINEAR, gl.CLAMP_TO_EDGE, 1);
-      out.bloomA = GL.makeHDRFBO(bw, bh, gl.LINEAR, gl.CLAMP_TO_EDGE, 1);
-      out.bloomB = GL.makeHDRFBO(bw, bh, gl.LINEAR, gl.CLAMP_TO_EDGE, 1);
+      if (!GL.hasHalfFloat()) out.sceneFBO = GL.makeHDRFBO(w, h);
+      if ((layout.quality || W.S.quality) !== 'low') {
+        if (GL.hasHalfFloat()) GL.program('bloomScene', FRAG_BLOOM_SCENE);
+        GL.program('bloomExtract', FRAG_BLOOM_EXTRACT);
+        GL.program('bloomBlur', FRAG_BLOOM_BLUR);
+        out.bloomA = GL.makeHDRFBO(bw, bh, gl.LINEAR, gl.CLAMP_TO_EDGE, 1);
+        out.bloomB = GL.makeHDRFBO(bw, bh, gl.LINEAR, gl.CLAMP_TO_EDGE, 1);
+      }
       return out;
     } catch (e) {
       discard(out);
@@ -663,6 +707,7 @@ void main() {
       uTerrainAlb: tex.alb,
       uTerrainNorm: tex.normDepth,
       uTerrainAux: tex.aux,
+      uTerrainVScale: tex.terrainVScale,
       uShoreTex: tex.shore,
       uShoreEmitTex: tex.shoreEmit,
       uEmitRect: tex.emitRect,
@@ -705,8 +750,15 @@ void main() {
     // Pass 2B: Far/Sky batched life inside aboveFBO
     W.Life.drawSky(aboveFBO);
 
-    // Pass 3A: Full Scene -> HDR sceneFBO (unified linear path before ACES across all quality modes)
-    GL.drawQuad(GL.program('scenePass'), sceneFBO, {
+    const direct = GL.hasHalfFloat() && !W.Life.hasFront();
+    if (!direct) {
+      if (!sceneFBO) sceneFBO = GL.makeHDRFBO(W.L.w, W.L.h);
+      lastFront = t;
+    } else if (sceneFBO && t - lastFront > 3) {
+      GL.freeFBO(sceneFBO);
+      sceneFBO = null;
+    }
+    const scene = {
       uAboveTex: aboveFBO.tex,
       uNoiseTex: GL.noiseTex(),
       uWaterTex: GL.waterTex(),
@@ -728,7 +780,6 @@ void main() {
       uSunUp: env.sun.up ? 1 : 0,
       uSunElev: env.sun.e,
       uLight: env.light,
-      uNight: env.night,
       uGolden: env.golden,
       uGloom: env.gloom,
       uIce: env.ice,
@@ -738,24 +789,31 @@ void main() {
       uRipples: W.Life.ripples(),
       uRippleCount: W.Life.rippleCount(),
       uHdrScale: hdrScale,
-      uLightning: env.lightning
-    });
+      uLightning: env.lightning,
+      uNight: env.night,
+      uDirect: direct ? 1 : 0,
+      uSceneSize: [W.L.w, W.L.h],
+      uBloomTex: bloomA ? bloomA.tex : GL.blackTex(),
+      uUseBloom: bloomA ? 1 : 0
+    };
 
-    // Pass 3B: Foreground/Water batched life in HDR sceneFBO prior to tone mapping
-    W.Life.drawFront(sceneFBO);
+    if (!direct) {
+      GL.drawQuad(GL.program('scenePass'), sceneFBO, scene);
+      W.Life.drawFront(sceneFBO);
+    }
 
-    // Pass 4: 1/8-res Separable Bloom (high/medium) + Filmic Tone-Map & Dither to Screen
-    const useBloom = quality !== 'low';
-    if (useBloom) {
-      GL.drawQuad(GL.program('bloomExtract'), bloomA, { uSceneTex: sceneFBO.tex, uHdrScale: hdrScale });
+    if (bloomA) {
+      if (direct) GL.drawQuad(GL.program('bloomScene'), bloomA, scene);
+      else GL.drawQuad(GL.program('bloomExtract'), bloomA, { uSceneTex: sceneFBO.tex, uHdrScale: hdrScale });
       GL.drawQuad(GL.program('bloomBlur'), bloomB, { uTex: bloomA.tex, uDir: [1 / bloomA.w, 0] });
       GL.drawQuad(GL.program('bloomBlur'), bloomA, { uTex: bloomB.tex, uDir: [0, 1 / bloomA.h] });
     }
 
-    GL.drawQuad(GL.program('finalPass'), null, {
+    if (direct) GL.drawQuad(GL.program('scenePass'), null, scene);
+    else GL.drawQuad(GL.program('finalPass'), null, {
       uSceneTex: sceneFBO.tex,
-      uBloomTex: useBloom ? bloomA.tex : W.GL.blackTex(),
-      uUseBloom: useBloom ? 1 : 0,
+      uBloomTex: scene.uBloomTex,
+      uUseBloom: scene.uUseBloom,
       uHdrScale: hdrScale,
       uGolden: env.golden,
       uNight: env.night,

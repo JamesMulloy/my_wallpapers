@@ -38,8 +38,16 @@ function createOrbit(gl,images){
   texture('polar',images.hex,false,true);
   texture('terrain',images.terrain);
   texture('galaxy',images.field);
-  texture('stars',starField(rand),true);
-  texture('rhea',images.rhea);
+  const stars=starField(rand);
+  texture('stars',stars,true);
+  stars.width=images.rhea.width;
+  stars.height=images.rhea.height;
+  const ctx=stars.getContext('2d');
+  ctx.drawImage(images.rhea,0,0);
+  const pixels=ctx.getImageData(0,0,stars.width,stars.height);
+  for(let i=0;i<pixels.data.length;i+=4)pixels.data[i]=pixels.data[i+1];
+  texture('rhea',pixels,false,true);
+  stars.width=stars.height=0;
   const frame={};
   const satellites=createSatellites(gl),belt=createBelt(gl,rand);
   return (t,v,s)=>{

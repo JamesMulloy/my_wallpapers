@@ -1,7 +1,8 @@
-poster({ caravan: true, wind: 75, speed: 100 }, (g,m,w,random,s) => {
+poster({ caravan: true, wind: 75, speed: 100 }, (g,layer,w,random,s) => {
   const { sin, cos, exp, PI, min, max } = Math;
   // Stretch the dunes with the display, keeping the sun and figures in proportion.
   const sx = w/1800;
+  const m = layer('motion',0,370,w,760);
   function paint(y0,y1,...colors) {
     const fill=g.createLinearGradient(0,y0,0,y1);
     colors.forEach((color,i) => fill.addColorStop(i/(colors.length-1),color));
@@ -145,7 +146,10 @@ poster({ caravan: true, wind: 75, speed: 100 }, (g,m,w,random,s) => {
       const k=min(1,w/1050);
       const gap=90*k/sx;
       const lead=(t*8*k/sx+startPosition)%(1800+6*gap)-gap;
-      for (let i=0;i<5;i++) animal(lead-i*gap,i,t,k*(i===2?.83:.95));
+      for (let i=0;i<5;i++) {
+        const a=lead-i*gap;
+        if (a*sx >= -80*k && a*sx <= w+80*k) animal(a,i,t,k*(i===2?.83:.95));
+      }
     }
     if (s.wind) {
       m.fillStyle='#fff4bb';

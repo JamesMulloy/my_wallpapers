@@ -46,7 +46,7 @@ void main(){
   }else{
     vec2 uv=vec2(.175*k+atan(n.x,n.z+.0001)/TAU+.00035*clock,.5-asin(clamp(n.y,-1.,1.))/3.141593);
     float lod=clamp(log2(px*185.),1.,6.);
-    float albedo=textureLod(rhea,uv,lod).g;
+    float albedo=textureLod(rhea,uv,lod).r;
     float lit=pow(max(0.,mu+.035),.61);
     surface=(.47+albedo)*vec3(.952,.985,1.)*lit+vec3(.009,.013,.021);
   }

@@ -526,7 +526,7 @@ void main() {
 
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, instVBO);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.subarray(0, count * STRIDE));
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf, 0, count * STRIDE);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
@@ -540,6 +540,7 @@ void main() {
     resetGL,
     update,
     drawSky: target => drawBatch(skyBuf, skyCount, target),
+    hasFront: () => fgCount > 0,
     drawFront: target => drawBatch(fgBuf, fgCount, target),
     ripples: () => rippleUniform,
     rippleCount: () => ripples.length

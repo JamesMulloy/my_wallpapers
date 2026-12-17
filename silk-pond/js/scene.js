@@ -102,8 +102,17 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
 
   function build(w,h,u) {
     const wide = w / h >= 2.8;
-    const pond=layer(w*u,h*u), plants=layer(w*u,h*u);
-    pond.scale(u,u);plants.scale(u,u);
+    const pond=layer(w*u,h*u), clusters=[];
+    pond.scale(u,u);
+    function cluster(left,top,right,bottom) {
+      // Preserve the phase of the gradient dither at the crop origin.
+      const x=Math.max(0,Math.floor(left*u/8)*8), y=Math.max(0,Math.floor(top*u/8)*8);
+      const g=layer(Math.min(pond.canvas.width,Math.ceil(right*u))-x,
+                    Math.min(pond.canvas.height,Math.ceil(bottom*u))-y);
+      g.setTransform(u,0,0,u,-x,-y);
+      clusters.push({canvas:g.canvas,x,y});
+      return g;
+    }
     pond.fillStyle=gradient(pond.createLinearGradient(0,0,w*.56,h),'#0d4546','#115356','#082631','#041e27');
     pond.fillRect(0,0,w,h);
     for(let i=0;i<250;i++)halo(pond,rnd()*w,rnd()*h,30+rnd()*182,i%2?'#69bfa31c':'#051d292a');
@@ -114,6 +123,7 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
     }
     for(let i=0;i<9000;i++)dot(pond,rnd()*w,rnd()*h,rnd()*1.8,'#fffcd80e');
     for(const [x,y,s] of [[0,h,1],[w,0,-1]]) {
+      const plants=s>0 ? cluster(0,h-480,620,h) : cluster(w-620,0,w,480);
       const group=(g,shadow)=>{
         g.save();g.translate(x,y);g.scale(s,s);
         for(const [a,b,r] of [[500,24,58],[442,-94,52],[300,-20,94],[40,-290,86],[128,-165,92],[266,-176,54],[196,-26,82],[27,-99,98],[43,12,64],[120,-365,36],[302,-238,21],[366,-116,27]]) {
@@ -128,6 +138,7 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
     if (wide) {
       // Frame the inner edges of the two pools without putting a flower on the bezel.
       for (const [x,y,s] of [[w*.36,0,1],[w*.64,h,-1]]) {
+        const plants=s>0 ? cluster(x-240,0,x+160,220) : cluster(x-160,h-220,x+240,h);
         plants.save();
         plants.translate(x,y);plants.scale(s,s);
         for (const [a,b,r] of [[-162,13,38],[-54,17,81],[64,30,53],[-131,82,33],[12,109,39],[91,119,20]]) {
@@ -153,6 +164,7 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
       [.5,.325,.338,.48,.103,.86], [.5,.35,.334,3.52,.088,.79],
       [.5,.142,.135,-1.98,.096,.7]
     ];
+    const shadow=gradient(pond.createRadialGradient(0,0,0,0,0,62),'#00070bd9','#00070b00');
     function swim(g,t,i) {
       const [cx,radiusX,radiusY,start,speed,size] = orbits[i];
       const a=start+t*speed, rx=w*radiusX, ry=h*radiusY;
@@ -160,16 +172,17 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
       const x=w*cx+rx*cos(a)+21*sway*sin(a*4+i), y=h*.5+ry*sin(a)+18*sway*cos(a*3+i);
       const heading=atan2(ry*cos(a)-54*sway*sin(a*3+i),-rx*sin(a)+84*sway*cos(a*4+i))+(speed<0?PI:0);
       g.save();g.translate(x,y);g.rotate(heading+PI);g.scale(size,size);
-      g.save();g.translate(-10,21);g.scale(2.6,1);halo(g,0,0,62,'#00070bd9');g.restore();
+      g.save();g.translate(-10,21);g.scale(2.6,1);dot(g,0,0,62,shadow);g.restore();
       g.translate(-118,0);
       const phase=t*3.4+i*3, tex=fish[i];
-      let prev=0;
-      for(let j=0;j<34;j++){
+      let prev=0, shear=0;
+      for(let j=0;j<32;j++){
         const f=(j+1)/34;
         const dy=42*f*f*sin(phase-6*f)+34*f*f;
-        // maintain continuous shear at slice boundaries
-        g.save();g.transform(1,(dy-prev)/10,0,1,j*10,prev);
-        g.drawImage(tex,j*20,0,21,300,0,-75,10.5,150);g.restore();
+        const next=(dy-prev)/10;
+        g.transform(1,next-shear,0,1,j?10:0,0);
+        g.drawImage(tex,j*20,0,21,300,0,-75,10.5,150);
+        shear=next;
         prev=dy;
       }
       g.restore();
@@ -193,7 +206,10 @@ function scene({random: rnd, layer, gradient, dot, halo}) {
         }
       }
       g.globalAlpha=1;
-      if(settings.lilies)g.drawImage(plants.canvas,0,0,w,h);
+      if(settings.lilies) {
+        const dx=w/pond.canvas.width, dy=h/pond.canvas.height;
+        for(const {canvas,x,y} of clusters) g.drawImage(canvas,x*dx,y*dy,canvas.width*dx,canvas.height*dy);
+      }
     };
   }
   return {settings,build};

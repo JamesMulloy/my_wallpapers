@@ -8,7 +8,9 @@ window.W = (() => {
   const { sin, cos, PI } = Math;
   const turn = 2 * PI;
   const panels = [];
+  const samples = 20;
   let count, steps, petals, glow, spectrum, x, y, dot, registered = false;
+  let petalX, petalY, ripple, depth;
   let audioTime = -1000, low = 0, high = 0, bass = 0, treble = 0;
   function listen(bins) {
     if (!S.reactive) return;
@@ -23,10 +25,13 @@ window.W = (() => {
     audioTime = performance.now();
   }
 
-  function init(c, w, h, wide, stacked) {
+  function init(c, w, h, wide, stacked, wake, rebuild) {
     if (S.reactive && !registered && window.wallpaperRegisterAudioListener) {
       registered = true;
-      window.wallpaperRegisterAudioListener(listen);
+      window.wallpaperRegisterAudioListener(bins => {
+        listen(bins);
+        if (S.reactive && (low || high)) wake();
+      });
     }
     if (!S.reactive) bass = treble = 0;
     const pw = wide ? w / 2 : w, ph = stacked ? h / 2 : h;
@@ -37,7 +42,11 @@ window.W = (() => {
     count = S.quality === 'high' ? 148 : S.quality === 'low' ? 60 : 100;
     if (panels.length > 1) count = Math.round(count * .68);
     petals = Math.min(8, Math.max(3, Math.round(S.petals)));
-    steps = petals * 20;
+    steps = petals * samples;
+    petalX = Float64Array.from({ length: petals }, (_, i) => cos(turn * i / petals));
+    petalY = Float64Array.from({ length: petals }, (_, i) => sin(turn * i / petals));
+    ripple = new Float64Array(steps);
+    depth = new Float64Array(steps);
     x = new Float32Array(steps);
     y = new Float32Array(steps);
     const palette = colors[S.palette] || colors.ultraviolet;
@@ -48,6 +57,7 @@ window.W = (() => {
     glow.addColorStop(.43, palette[2] + '29');
     glow.addColorStop(1, palette[2] + '00');
     dot = document.createElement('canvas');
+    dot.addEventListener('contextrestored', rebuild);
     dot.width = dot.height = 48;
     const d = dot.getContext('2d');
     const falloff = d.createRadialGradient(24, 24, 0, 24, 24, 24);
@@ -75,6 +85,7 @@ window.W = (() => {
       if (portrait) c.rotate(PI / 2);
       bloom(c, t + i * 12.5);
     }
+    return S.reactive && ((active && (low || high)) || bass > .00001 || treble > .00001);
   }
 
   function bloom(c, t) {
@@ -86,21 +97,29 @@ window.W = (() => {
     c.strokeStyle = spectrum;
     const twist = .74 + .21 * sin(t * .16);
     const tilt = .42 * sin(t * .11 + .95);
+    for (let i = 0; i < steps; i++) {
+      const angle = turn * i / steps;
+      ripple[i] = 28 * cos(2 * angle + t * .22);
+      depth[i] = 58 * sin(3 * angle + t * .13);
+    }
     // A cross-section of a twisted ribbon at each azimuth. Each line
     // traces a fixed position on the ribbon as it curls through space.
     for (let j = 0; j < count; j++) {
       const v = j / (count - 1), u = 2 * v - 1;
       const phase = u * 1.52 + t * .03;
       const a0 = t * .055 + twist * u + .34;
-      for (let i = 0; i < steps; i++) {
-        const angle = turn * i / steps;
-        const lobe = angle * petals + phase;
-        const r = 265 + (100 + bass * 30) * sin(lobe) + 67 * u + 28 * cos(2 * angle + t * .22);
-        const z = 102 * cos(lobe + u) + 58 * sin(3 * angle + t * .13);
-        const a = angle + a0 + .16 * cos(lobe);
-        const k = 1 + z * .0009;
-        x[i] = 1.44 * r * cos(a) * k + z * .25;
-        y[i] = .92 * r * sin(a) * k + z * tilt;
+      for (let s = 0; s < samples; s++) {
+        const lobe = turn * s / samples + phase;
+        const radius = 265 + (100 + bass * 30) * sin(lobe) + 67 * u;
+        const lift = 102 * cos(lobe + u);
+        const a = turn * s / steps + a0 + .16 * cos(lobe);
+        const dx = cos(a), dy = sin(a);
+        for (let p = 0, i = s; p < petals; p++, i += samples) {
+          const r = radius + ripple[i], z = lift + depth[i];
+          const k = 1 + z * .0009;
+          x[i] = 1.44 * r * (dx * petalX[p] - dy * petalY[p]) * k + z * .25;
+          y[i] = .92 * r * (dy * petalX[p] + dx * petalY[p]) * k + z * tilt;
+        }
       }
       c.beginPath();
       c.moveTo((x[steps - 1] + x[0]) * .5, (y[steps - 1] + y[0]) * .5);

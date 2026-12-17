@@ -38,10 +38,10 @@ async function wallpaper(fps = 60) {
     step: noop,
     GL: {
       init: noop, maxTexSize: () => 4096, ctx: () => ({}), program: noop,
-      makeHDRFBO: () => ({}), isLost: () => false, noiseTex: noop,
+      makeHDRFBO: (w, h) => ({ w, h }), isLost: () => false, noiseTex: noop,
       hdrScale: () => 1, drawQuad: noop
     },
-    Terrain: scene,
+    Terrain: { ...scene, margins: { terrain: 0 }, textures: () => ({ alb: { w: 1, h: 1 }, terrainVScale: 1 }) },
     Life: { ...scene, update: noop },
     Compose: { ...scene, draw: env => { glow = env.auroraGlow[1]; } }
   });
