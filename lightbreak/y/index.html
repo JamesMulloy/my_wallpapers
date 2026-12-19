@@ -1,0 +1,205 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Slipstream</title>
+<style>body,canvas{margin:0;width:100vw;height:100vh;display:block;overflow:hidden;background:#050613}</style>
+<canvas></canvas><script>
+const canvas=document.querySelector('canvas'),g=canvas.getContext('webgl2',{alpha:false,antialias:false});
+const program=g.createProgram();
+function shader(kind,src){
+ const s=g.createShader(kind);
+ g.shaderSource(s,'#version 300 es\nprecision highp float;\n'+src);
+ g.compileShader(s);
+ if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));
+ g.attachShader(program,s);
+}
+shader(g.VERTEX_SHADER,`
+uniform float t;
+layout(location=0) in vec4 box;
+layout(location=1) in vec4 state;
+layout(location=2) in vec2 point;
+out vec2 local,world;
+flat out vec4 profile;
+flat out vec3 pose;
+void main(){
+ float a=state.x;
+ float id=state.y;
+ float drift=state.w;
+ float ph=t*(.12+.06*id)+id*234.;
+ a+=drift*.11*sin(ph);
+ vec2 pos=box.xy+drift*vec2(.027*cos(ph),.021*sin(ph*1.21));
+ float roll=state.z+(.23+.31*drift)*sin(ph);
+ float width=box.w*(.69+.31*cos(roll));
+ vec2 v=vec2(cos(a),sin(a));
+ local=point*vec2(box.z,width);
+ world=pos+v*local.x+vec2(-v.y,v.x)*local.y;
+ profile=vec4(box.z,width,id,roll);
+ pose=vec3(a,drift,pos.x);
+ gl_Position=vec4(world/vec2(1.77777778,.5),0.,1.);
+}
+`);
+shader(g.FRAGMENT_SHADER,`
+uniform float t;
+uniform float pixel;
+in vec2 local,world;
+flat in vec4 profile;
+flat in vec3 pose;
+out vec4 col;
+float bell(float a){return exp2(-a*a);}
+vec3 hue(float a){vec3 c=.5+.5*cos(6.2831853*(a-vec3(.0,.333,.667)));return c*c;}
+vec3 softbox(float r,vec3 tint,float shift,float id){
+ float d=r+.26*sin(t*.18+shift*2.6)+id*3.;
+ float ink=.5+.5*cos(4.*d);
+ float l=abs(fract(d*.53)-.5);
+ float u=abs(fract(d*.26+.41)-.5);
+ return tint*(.018+1.34*ink*ink+1.6*bell(11.*l))+
+    vec3(.88,.95,1.)*(1.43*bell(62.*l)+.16*bell((l-.065)*32.))+
+    vec3(1.,.87,.73)*(.21*bell(u*18.)+1.3*bell((u-.121)*92.));
+}
+void main(){
+ vec2 p=world;
+ if(profile.x>8.){
+   vec2 h=(p-vec2(-.91,.035))*vec2(.94,1.64);
+   float m=length(h);
+   vec2 z=(p-vec2(.83,-.048))*vec2(.78,1.72);
+   vec3 sky=vec3(.012,.016,.042)+vec3(.04,.046,.09)*bell(1.3*length(p));
+   sky+=vec3(.21,.024,.063)*bell(m*2.45)+vec3(.003,.105,.18)*bell(length(z)*2.2);
+   sky+=.01*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5);
+   col=vec4(sky,1.);return;
+ }
+ float x=local.x/profile.x;
+ float y=local.y/profile.y;
+ float seed=profile.z;
+ float twist=profile.w;
+ float cut=.28+.39*fract(35.63*seed);
+ float tip=.52+seed*.38;
+ float e1=1.+x-.48*y;
+ float e2=1.-x+.26*y;
+ float e3=1.-y-abs(x-.15)*cut;
+ float e4=1.+y-abs(x+.37)*tip;
+ float edge=min(min(e3,e4)*profile.y,min(e1,e2)*profile.x);
+ if(edge<-.54*pixel)discard;
+ float a=pose.x;
+ float sun=sin(p.x*2.+p.y*3.1+.16*t);
+ float tone=mix(.996,.526,smoothstep(-.94,1.49,p.x))+.036*sin(8.*p.x-4.*p.y)+.11*(seed-.5);
+ vec3 tint=hue(tone);
+ float bevel=clamp(profile.y*.15,.00063,.008);
+ float side=step(e4,e3);
+ float w=edge/bevel;
+ float ridge=abs((y-.37*x+.12)*profile.y);
+ float k=.46*x+.17*y+sin(a*2.)*.18+.4*twist+.22*sun;
+ float face=step(y,.37*x-.12);
+ vec3 c=softbox(k+.35*face,tint,tone,seed);
+ float b=.18+.72*abs(cos(2.5*twist+.1*t+.3*p.x));
+ c=c*(.21+.71*b)*(.48+.52*abs(cos(13.*seed+a)));
+ float rear=abs(y+.42*x+.21)*profile.y;
+ c+=softbox(-.43*x+.07*y-.15*twist,hue(tone-.097),-a,seed)*(.06+.17*step(.0,y+.42*x+.21));
+ c+=.86*hue(tone+.17+seed*.33)*bell(rear/(.61*bevel));
+ c+=.67*bell(ridge/pixel)*b;
+ float flash=.24+.76*pow(abs(sin(x*2.1+3.2*a+twist+t*.21)),4.);
+ vec3 arc=hue(.83-.42*side+w*.45+.1*k);
+ if(w<1.)c=mix(.21*c+arc*(.48+1.86*flash),c,smoothstep(.87,1.,w));
+ c+=vec3(.87,.95,1.)*(1.34*bell(edge/pixel)+.67*bell((edge-bevel)/pixel))*flash;
+ c+=vec3(.8,.92,1.)*bell((edge-2.6*bevel)/(pixel*.73))*.24;
+ float rearStrip=.38*y+.75*x+.24*sin(twist*2.)+.3*seed;
+ vec3 lit=vec3(.9,.93,.99);
+ c+=lit*(.42*bell((rearStrip-.01)*13.)+.83*bell((rearStrip+.08)*80.));
+ c*=.59+.46*smoothstep(-.01,.01,rearStrip);
+ c+=.042*tint;
+ c+=lit*1.58*bell((rearStrip-.45)*64.)*b;
+ c*=.5+.68*b;
+ c+=.27*tint*bell((y-.45)*3.);
+ c+=.22*hue(tone+.08)*bell((x+y-.21)*4.);
+ col=vec4(1.-exp(-1.35*c),(.79+.2*flash)*smoothstep(-.54*pixel,.54*pixel,edge));
+}
+`);
+g.linkProgram(program);
+if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program));
+g.useProgram(program);
+let seed=1828;
+function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+const normal=()=>rand()+rand()+rand()-1.5;
+const path=[[-.93,-.012,.03],[-.8,.11,.06],[-1.1,.18,.12],[-1.39,-.06,.17],[-1.08,-.26,.19],[-.62,-.08,.14],[-.26,.19,.08],[.13,.19,.046],[.66,-.05,.20],[1.04,-.094,.27],[1.42,.097,.19],[1.52,.43,.22]];
+function at(t){
+ let i=Math.floor(t),f=t-i;
+ const a=path[Math.max(0,i-1)],b=path[i],c=path[i+1],d=path[Math.min(i+2,path.length-1)];
+ return b.map((v,k)=>v+.5*f*(c[k]-a[k]+f*(2*a[k]-5*v+4*c[k]-d[k]+f*(3*(v-c[k])+d[k]-a[k]))));
+}
+const pieces=[];
+for(let i=0;i<740;i++){
+ const z=.005+rand()*(path.length-1.012);
+ const [x,y,w]=at(z),[u,v]=at(z+.002);
+ const theta=Math.atan2(v-y,u-x);
+ const hero=i<105,mid=i<320;
+ const scatter=normal()*(hero?.93:mid?1.27:2.16);
+ const width=w*scatter;
+ const a=theta+scatter*(.15+.26*rand())+(hero?.16:.46)*normal();
+ const l=(hero?.082+.21*rand()**1.32:mid?.032+.097*rand()**2:.003+.034*rand()**2)*(.63+2.2*w)*(.98-.65*Math.max(0,z-9.7)/1.3);
+ const h=l*(.08+.28*rand());
+ const drift=.27+Math.abs(scatter)*.56+rand()*.37;
+ pieces.push([x-Math.sin(theta)*width,y+Math.cos(theta)*width,l,h,a,rand(),rand()*6.28,drift,rand()+l]);
+}
+pieces.sort((a,b)=>a[8]-b[8]);
+pieces.unshift([0,0,10,10,0,0,0,0]);
+const data=[];
+for(const row of pieces){
+ for(const point of [[-1.6,-1],[1.4,-1],[1.4,1],[-1.6,-1],[1.4,1],[-1.6,1]])data.push(...row.slice(0,8),...point);
+}
+const buf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,new Float32Array(data),g.STATIC_DRAW);
+for(let i=0;i<3;i++){
+ g.enableVertexAttribArray(i);
+ g.vertexAttribPointer(i,i===2?2:4,g.FLOAT,false,40,i*16);
+}
+g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
+const time=g.getUniformLocation(program,'t'),pixel=g.getUniformLocation(program,'pixel');
+const still=new URLSearchParams(location.search).get('t'),start=performance.now();
+// Downsample the glass for a subtle halo around the brightest reflections.
+const glow=g.createProgram();
+for(const [stage,src] of [[g.VERTEX_SHADER,`out vec2 uv;
+void main(){
+ uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
+ gl_Position=vec4(uv*2.-1.,0.,1.);
+}`],[g.FRAGMENT_SHADER,`uniform sampler2D scene;
+in vec2 uv;
+out vec4 color;
+void main(){
+ vec3 a=textureLod(scene,uv,0.).rgb;
+ vec3 b=textureLod(scene,uv,3.).rgb;
+ vec3 c=textureLod(scene,uv,5.).rgb;
+ vec3 d=textureLod(scene,uv,6.).rgb;
+ vec3 light=.24*b*b+.28*c*c+.32*d*d;
+ color=vec4(a+light*(1.-a*.69),1.);
+}`]]){
+ const sh=g.createShader(stage);
+ g.shaderSource(sh,'#version 300 es\nprecision highp float;\n'+src);
+ g.compileShader(sh);
+ if(!g.getShaderParameter(sh,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(sh));
+ g.attachShader(glow,sh);
+}
+g.linkProgram(glow);
+if(!g.getProgramParameter(glow,g.LINK_STATUS))throw Error(g.getProgramInfoLog(glow));
+const target=g.createFramebuffer(),scene=g.createTexture();
+g.bindTexture(g.TEXTURE_2D,scene);
+g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);
+g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
+g.bindFramebuffer(g.FRAMEBUFFER,target);
+g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,scene,0);
+function draw(ms){
+ g.bindFramebuffer(g.FRAMEBUFFER,target);
+ g.useProgram(program);
+ g.uniform1f(time,still===null?(ms-start)/1000:Number(still));
+ g.drawArrays(g.TRIANGLES,0,data.length/10);
+ g.bindFramebuffer(g.FRAMEBUFFER,null);g.generateMipmap(g.TEXTURE_2D);g.useProgram(glow);g.drawArrays(g.TRIANGLES,0,3);
+}
+function resize(){
+ const scale=Math.min(devicePixelRatio,3840/innerWidth);
+ canvas.width=Math.round(innerWidth*scale);canvas.height=Math.round(innerHeight*scale);
+ g.texImage2D(g.TEXTURE_2D,0,g.RGBA,canvas.width,canvas.height,0,g.RGBA,g.UNSIGNED_BYTE,null);
+ g.useProgram(program);
+ g.viewport(0,0,canvas.width,canvas.height);
+ g.uniform1f(pixel,.78/canvas.height);draw(performance.now());
+}
+addEventListener('resize',resize);resize();
+if(still===null){let last=-1;requestAnimationFrame(function tick(ts){
+ if(ts-last>31){draw(ts);last=ts}
+ requestAnimationFrame(tick);
+})}
+</script></html>

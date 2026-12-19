@@ -1,0 +1,200 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,#f2f2f2);font:14px/1.4 var(--font-sans,system-ui,sans-serif)}
+/*LOCAL*/
+main{max-width:1180px;margin:auto}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font:inherit;color:inherit;background:transparent;border:0;border-radius:6px;padding:7px 11px}
+button:hover{background:var(--secondary,#303034)}
+button:focus-visible{outline:2px solid var(--ring,#a2d8f5);outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+header,footer,nav,.tools,.caption,.row{display:flex;align-items:center;gap:7px}
+header,footer,.row{justify-content:space-between;flex-wrap:wrap}
+header{margin-bottom:16px}
+nav{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin-bottom:18px}
+nav button{padding:7px 0;flex-direction:column;gap:5px;font-size:12px}
+nav i{height:22px;width:100%;background:var(--paint);border-radius:4px;box-shadow:inset 0 0 0 1px #8886;display:grid;place-items:center;color:#111;font:bold 15px system-ui}
+nav button[aria-current=true]{font-weight:700;box-shadow:0 2px currentColor;border-radius:4px 4px 0 0}
+nav button:hover{background:transparent;transform:translateY(-2px)}
+nav button:nth-child(1) i,nav button:nth-child(3) i,nav button:nth-child(10) i,nav button:nth-child(11) i{color:white}
+.tools{gap:2px}
+.tools button,.border{border:1px solid var(--border,#414146);font-size:13px}
+.tools button[aria-pressed=true],.action{background:var(--foreground,#fff);color:var(--background,#181819)}
+.action:hover{opacity:.88;background:var(--foreground,#fff)}
+h2{font-size:19px;margin:0;letter-spacing:-.03em;font-weight:600}
+small,.sub,#count{color:var(--muted-foreground,#aaaab2);font-size:13px}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;margin:12px 0 18px}
+#grid button{padding:0;display:block;width:100%;text-align:left}
+#grid.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.caption small{margin-left:auto;font-size:11px;white-space:nowrap}
+#grid .caption::after{margin-left:0}
+@media(max-width:490px){.caption{flex-wrap:wrap}.caption small{margin-left:0}}
+#grid button:hover{background:none}
+.frame{display:block;position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:5px;box-shadow:0 0 0 1px #8884}
+canvas{width:100%;height:100%;display:block}
+.dual .frame{aspect-ratio:32/9}
+.dual .frame::after{content:"";position:absolute;inset:0 auto 0 50%;width:max(2px,.55%);background:#18191a;transform:translateX(-50%)}
+.caption{margin-top:9px;font-size:13px;align-items:baseline}
+.caption b{font:600 12px var(--font-mono,monospace);color:var(--muted-foreground,#aaa)}
+.caption span{overflow-wrap:anywhere}
+#grid button:hover .frame,#grid button[aria-pressed=true] .frame{outline:2px solid currentColor;outline-offset:3px}
+#grid button[aria-pressed=true] .caption{font-weight:600}
+#grid button[aria-pressed=true] .caption b{color:inherit}
+#grid button[aria-pressed=true] .caption::after{content:"✓";margin-left:auto}
+#detail{margin:0 0 16px}
+#detail .row{margin:10px 0}
+#detail .sub{margin:4px 0}
+footer{border-top:1px solid var(--border,#414146);padding-top:12px}
+#picks{flex:1;min-width:135px;font-size:13px;text-wrap:pretty}
+#picks:empty:before{content:'No picks yet';color:var(--muted-foreground,#aaa)}
+[hidden]{display:none!important}
+@media(max-width:610px){nav{grid-template-columns:repeat(6,1fr)}#grid{gap:8px}.caption{font-size:12px;gap:4px}.tools button,button{padding:6px 8px}#detail .row{gap:4px}header{margin-bottom:8px}.caption span{line-height:1.2}}
+</style>
+<main>
+<header>
+<div class="tools"><button id="one" aria-pressed="true">1 screen</button><button id="two" aria-pressed="false">2 screens</button></div>
+<span id="count" aria-live="polite"></span>
+</header>
+<nav aria-label="Colors"></nav>
+<div class="row"><h2 id="color"></h2><div class="tools" id="rounds"><button id="first">Round 1</button><button id="second">Round 2</button></div><div class="tools" id="pager"><button id="prev" aria-label="Previous color">←</button><button id="next">Next color →</button></div></div>
+<section id="grid" aria-label="Pick a design"></section>
+<div id="detail" hidden>
+<div class="frame"><canvas id="view"></canvas></div>
+<div class="row"><strong id="name"></strong><div class="tools"><button id="play">Play</button><button id="clear">Clear pick</button></div></div>
+<p class="sub" id="desc"></p>
+</div>
+<footer><span id="picks"></span><button class="action" id="copy" disabled>Copy picks</button></footer>
+</main>
+<script>
+const catalog={}
+const colors='Black White Brown Pink Red Orange Yellow Green Cyan Blue Purple Gray'.split(' ')
+const paints='101013 f5f5f1 884f34 fa7fbb eb4549 ff9038 f9db49 4bb773 39d6e8 3366df 9156df 999ba2'.split(' ')
+const $=id=>document.getElementById(id)
+let id
+function study(name,desc,draw){catalog[id]={name,desc,draw}}
+/*ART*/
+const storageKey='wallpaper-color-picks-final'
+const picks={Black:'B',White:'D',Brown:'B',Pink:'C',Red:'A',Orange:'A',Yellow:'C',Green:'B',Cyan:'C',Blue:'C',Purple:'A',Gray:'A'}
+try{
+ const saved=JSON.parse(localStorage.getItem(storageKey)||'null')
+ if(saved)for(const color of colors){
+  if(!saved[color])delete picks[color]
+  else if(catalog[color.toLowerCase()+'-'+String(saved[color]).toLowerCase()]) picks[color]=saved[color]
+ }
+}catch{}
+let index=1,wide=false,playing=false,timer=0,second=true
+function options(){return index===1 && second?'CDEF':'ABC'}
+const yOffsets={'orange-a':91,'orange-c':131,'brown-b':143,'blue-a':120,'cyan-a':113,'purple-c':126,'gray-c':100,'white-b':142,'pink-b':110,'purple-a':106,'black-a':143,'yellow-a':116,'cyan-b':110}
+const scene=document.createElement('canvas')
+scene.width=960;scene.height=540
+function key(letter){return colors[index].toLowerCase()+'-'+letter.toLowerCase()}
+function render(canvas,which,t=0){
+ scene.width=960
+ const ctx=scene.getContext('2d')
+ catalog[which].draw(ctx,t,wide)
+ const h=wide?270:540
+ if(canvas.width!==960||canvas.height!==h){canvas.width=960;canvas.height=h}
+ const g=canvas.getContext('2d')
+ g.drawImage(scene,0,wide?(yOffsets[which]??135):0,960,h,0,0,960,h)
+}
+function stop(){clearTimeout(timer);playing=false;$('play').textContent='Play'}
+function update(){
+ stop()
+ const color=colors[index],letter=picks[color]
+ const summary=colors.filter(c=>picks[c]).map(c=>c+' '+picks[c])
+ $('count').textContent=summary.length+' of 12 picked'
+ $('picks').textContent=summary.join(', ')
+ $('copy').disabled=!summary.length;$('copy').textContent='Copy picks'
+ document.querySelectorAll('nav button').forEach((b,i)=>{
+   b.setAttribute('aria-current',i===index)
+   b.firstChild.textContent=picks[colors[i]]||''
+ })
+ for(const b of $('grid').children)b.setAttribute('aria-pressed',b.dataset.letter===letter)
+ $('detail').hidden=!letter
+ if(!letter)return
+ const which=key(letter),item=catalog[which]
+ $('name').textContent=color+' '+letter+' · '+item.name
+ $('desc').textContent=item.desc
+ $('play').hidden=which==='white-a'
+ render($('view'),which)
+}
+function choose(letter){
+ const color=colors[index]
+ if(letter)picks[color]=letter
+ else delete picks[color]
+ try{localStorage.setItem(storageKey,JSON.stringify(picks))}catch{}
+ update()
+}
+function show(i){
+ index=(i+colors.length)%colors.length
+ $('color').textContent=colors[index]
+ $('rounds').hidden=index!==1
+ $('first').setAttribute('aria-pressed',!second)
+ $('second').setAttribute('aria-pressed',second)
+ $('grid').classList.toggle('four',options().length===4)
+ $('grid').replaceChildren()
+ document.querySelector('main').classList.toggle('dual',wide)
+ $('one').setAttribute('aria-pressed',!wide)
+ $('two').setAttribute('aria-pressed',wide)
+ for(const letter of options()){
+   const which=key(letter), b=document.createElement('button')
+   b.dataset.letter=letter
+   b.innerHTML='<span class="frame"><canvas></canvas></span><span class="caption"><b>'+letter+'</b><span></span></span>'
+   b.querySelector('.caption span').textContent=catalog[which].name
+   if(index===1 && second){
+     const tag=document.createElement('small')
+     tag.textContent=letter==='C'?'Round 1':letter==='F'?'Neon':'Astra'
+     b.querySelector('.caption').append(tag)
+   }
+   b.onclick=()=>choose(letter)
+   $('grid').append(b)
+   render(b.querySelector('canvas'),which)
+ }
+ update()
+}
+colors.forEach((color,i)=>{
+ const b=document.createElement('button')
+ b.innerHTML='<i style="--paint:#'+paints[i]+'"></i>'+color
+ b.onclick=()=>show(i)
+ document.querySelector('nav').append(b)
+})
+$('prev').onclick=()=>show(index-1)
+$('first').onclick=()=>{second=false;show(1)}
+$('second').onclick=()=>{second=true;show(1)}
+$('next').onclick=()=>show(index+1)
+$('one').onclick=()=>{wide=false;show(index)}
+$('two').onclick=()=>{wide=true;show(index)}
+$('clear').onclick=()=>choose(null)
+$('play').onclick=()=>{
+ if(playing)return stop()
+ playing=true;$('play').textContent='Pause'
+ const which=key(picks[colors[index]]), start=performance.now()
+ function tick(){
+  if(!playing)return
+  if(!document.hidden)render($('view'),which,(performance.now()-start)/1000)
+  timer=setTimeout(tick,60)
+ }
+ tick()
+}
+$('copy').onclick=async()=>{
+ const s=$('picks').textContent
+ try{await navigator.clipboard.writeText(s);$('copy').textContent='Copied'}
+ catch{
+  const range=document.createRange();range.selectNodeContents($('picks'))
+  getSelection().removeAllRanges();getSelection().addRange(range)
+  $('copy').textContent=document.execCommand('copy')?'Copied':'Press Ctrl+C'
+ }
+}
+document.addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return
+ if(e.key==='ArrowRight')show(index+1)
+ if(e.key==='ArrowLeft')show(index-1)
+ if(e.key.length===1 && options().includes(e.key.toUpperCase()))choose(e.key.toUpperCase())
+})
+show(1)
+</script>
+</html>

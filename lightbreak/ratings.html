@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rank all 30 · Lightbreak</title>
+<style id="standalone">
+:root{color-scheme:dark;--background:#0d0e11;--foreground:#f4f4f6;--muted-foreground:#a9acb6;--secondary:#22252c;--border:#343740;--font-sans:system-ui,sans-serif;--font-mono:ui-monospace,monospace;--primary:#acf1e5}
+body{background:var(--background)}
+main{width:min(94%,1900px);margin:0 auto 50px}
+main.ranking{max-width:1140px}
+header{padding:22px 0 14px}
+#grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,570px),1fr));gap:24px}
+#grid .bar{padding-top:6px}
+#grid .caption{font-size:16px}
+@media(max-width:700px){#grid{gap:16px}#grid .caption{font-size:14px}header{padding-top:13px}}
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground);font:14px/1.4 var(--font-sans)}
+button,a,select,textarea{font:inherit;color:inherit}
+a{color:var(--muted-foreground);text-decoration:none}
+a:hover{text-decoration:underline}
+button,select{background:transparent;border:1px solid var(--border);border-radius:7px;cursor:pointer;padding:7px 11px;font-size:13px;white-space:nowrap}
+button:hover,select:hover,button[aria-pressed=true]{background:var(--secondary)}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+button:disabled{opacity:.45;cursor:auto}
+option{background:var(--background)}
+header,.line,.controls,.bar,.caption,.stars,.tally{display:flex;align-items:center}
+header,.line,.bar{justify-content:space-between}
+header,.line,.controls,.tally{flex-wrap:wrap;gap:9px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(20px,2vw,28px);letter-spacing:-.04em;font-weight:580}
+h2{font-size:20px;font-weight:550}
+#tools{background:var(--background);position:sticky;top:0;z-index:3;padding:11px 0 13px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.tally{font-size:14px;font-variant-numeric:tabular-nums;font-weight:550}
+#track{height:5px;background:var(--secondary);width:clamp(74px,12vw,200px);border-radius:3px;overflow:hidden}
+#fill{background:linear-gradient(90deg,#68cadf,#ac99f2,#ffb897);width:0;height:100%}
+.hint,#save,#empty{color:var(--muted-foreground);font-size:13px}
+#summary{margin-top:10px;resize:none;border:1px solid var(--border);border-radius:6px;padding:8px;width:100%;background:var(--secondary);font:14px/1.4 var(--font-mono)}
+#grid{display:grid}
+article{min-width:0}
+.poster{display:block;border:0;padding:0;background:#07090e;position:relative;overflow:hidden;width:100%;aspect-ratio:32/9;border-radius:7px}
+.poster img,.poster iframe,.stage img,.stage iframe{display:block;width:100%;height:100%;object-fit:contain}
+iframe{position:absolute;inset:0;border:0;pointer-events:none}
+.poster:after{content:'↗';position:absolute;right:8px;bottom:8px;color:white;background:#08090c99;padding:3px 8px;border-radius:5px;opacity:0}
+.poster:hover:after,.poster:focus-visible:after{opacity:1}
+.caption{gap:9px;letter-spacing:-.015em;font-weight:500;min-width:0}
+.letter{font:500 13px var(--font-mono);color:var(--muted-foreground)}
+.stars{flex-shrink:0}
+.stars button{padding:0;border:0;background:none;width:29px;height:34px;display:grid;place-items:center;color:var(--muted-foreground)}
+.stars svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+.stars .on svg{fill:#f8bd60;stroke:#f8bd60}
+.stars button:hover svg{transform:scale(1.12)}
+dialog{color:var(--foreground);background:var(--background);border:1px solid var(--border);border-radius:12px;width:min(96vw,2600px,calc(350vh - 530px));max-width:none;max-height:98vh;padding:16px}
+dialog::backdrop{background:#020306ed}
+dialog .line{gap:10px}
+.stage{aspect-ratio:32/9;position:relative;background:#020305;margin:13px 0}
+.stage:fullscreen{width:100%;height:100%;display:grid;place-items:center}
+.stage:fullscreen iframe{width:min(100vw,355.55556vh);height:min(100vh,28.125vw);margin:auto}
+.stage.split:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:clamp(4px,.5vw,14px);background:#050506;transform:translateX(-50%)}
+#bigStars button{width:38px;height:40px}
+#bigStars svg{width:26px}
+@media(max-width:800px){dialog{padding:10px;width:97vw}dialog .controls{gap:5px}button,select{font-size:12px;padding:6px 8px}.stars button{width:24px}.stars svg{width:18px}.caption{gap:6px}.controls{gap:5px}#tools{margin-bottom:12px}}
+@media(max-width:620px){.tally{flex:1}#track{flex:1}#tools .line{display:grid;grid-template-columns:1fr}#tools .controls{justify-content:space-between}#bigStars button{width:30px}.caption{font-size:13px}h2{font-size:16px}.hint{font-size:12px}}
+/* A single ordered list keeps the drop position unambiguous. */
+.rankControls,.steps,#undo{display:none}
+.ranking #undo{display:block}
+.ranking #grid{display:flex;flex-direction:column;gap:0;overflow-anchor:none}
+.ranking article{display:grid;grid-template-columns:96px min(33%,350px) 1fr auto;gap:18px;align-items:center;position:relative;padding:10px 0;border-bottom:1px solid var(--border);user-select:none;scroll-margin:135px 0 16px}
+.ranking article:focus-within{background:color-mix(in srgb,var(--foreground) 4%,transparent)}
+.ranking .poster img{-webkit-user-drag:none}
+.ranking .rankControls,.ranking .steps{display:flex;align-items:center;gap:5px}
+.ranking .rankControls select{padding:6px 3px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;min-width:51px;text-align:center}
+.ranking .grip{cursor:grab;touch-action:none;display:grid;place-items:center;width:35px;height:42px;border:0;color:var(--muted-foreground);padding:0}
+.grip svg{width:18px;fill:currentColor}
+.steps button{width:35px;height:35px;font-size:17px;padding:0}
+.ranking #grid .bar{flex-direction:column;align-items:flex-start;gap:3px;padding:0;min-width:0}
+.ranking .stars{margin-left:-4px}
+.ranking #grid .caption{font-size:16px;line-height:1.2}
+.ranking .letter{color:var(--primary);font-weight:600}
+.ranking #track,.ranking #count{display:none}
+.ranking #save{font-size:13px}
+.ranking article.lifted{z-index:2;background:var(--background);box-shadow:0 8px 22px #0005;outline:1px solid var(--primary);border-radius:6px}
+.ranking article.lifted .grip{cursor:grabbing}
+.ranking .moved{animation:placed .85s ease-out}
+@keyframes placed{from{background:color-mix(in srgb,var(--primary) 20%,transparent)}}
+@media(prefers-reduced-motion:reduce){.ranking .moved{animation:none}}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+@media(max-width:900px){
+ .ranking article{grid-template-columns:80px min(33%,205px) 1fr auto;gap:10px;padding:6px 0;min-height:70px}
+ .ranking #grid .caption{font-size:14px}
+ .ranking .rankControls{gap:1px}
+ .ranking .grip{width:29px}
+ .ranking .stars button{height:26px}
+ .steps button{width:30px;height:30px}
+}
+@media(max-width:620px){
+ .ranking article{grid-template-columns:75px 1fr 32px;grid-template-rows:auto auto;gap:4px 7px;padding:9px 0}
+ .ranking .rankControls,.ranking .steps{grid-row:1/3}
+ .ranking .steps{grid-column:3;flex-direction:column}
+ .ranking .poster,.ranking #grid .bar{grid-column:2}
+ .ranking #grid .bar{flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px}
+ .ranking #grid .caption{font-size:13px}
+ .ranking .rankControls select{font-size:14px;min-width:45px}
+ .ranking .stars button{height:27px;width:25px}
+ .ranking #tools .controls{gap:3px;flex-wrap:wrap}
+ .ranking #tools button,.ranking #sort{padding:6px 5px;font-size:12px}
+}
+</style>
+<main class="ranking">
+<header>
+ <h1>Lightbreak <span style="font-weight:400;color:var(--muted-foreground)">/ All 30</span></h1>
+ <a href="#new" id="jump">Jump to round 6 ↓</a>
+ <a href="index.html">Browse rounds ↗</a>
+</header>
+<p class="hint" id="help"></p>
+<section id="tools">
+ <div class="line">
+  <div class="tally"><span id="count" aria-live="polite"></span><div id="track"><div id="fill"></div></div><span id="save"></span></div>
+  <div class="controls">
+   <select id="sort" aria-label="Display order">
+    <option value="rank">My ranking</option>
+    <option value="all">All · A–AD</option>
+    <option value="high">Highest first</option>
+    <option value="todo">Unrated</option>
+   </select>
+   <button id="undo" disabled>Undo</button>
+   <button id="copy">Copy order</button>
+   <button id="csv">Export CSV</button>
+  </div>
+ </div>
+ <textarea readonly hidden id="summary" aria-label="Select and copy results" rows="3"></textarea>
+ <span class="sr" id="status" role="status"></span>
+</section>
+<div id="grid"></div>
+<p id="empty" hidden>All 30 rated. Choose Highest first to see your favorites.</p>
+</main>
+<dialog id="viewer" aria-labelledby="title">
+ <div class="line"><h2 id="title"></h2><div class="controls">
+  <button id="motion">Motion</button><button id="bezel" aria-pressed="false">Bezel</button><button id="expand">Full screen</button><button id="close">Close</button>
+ </div></div>
+ <div class="stage"><img alt=""></div>
+ <div class="line">
+  <div class="controls"><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button><span id="position"></span></div>
+  <span class="hint">← → to browse · 1–5 to rate · 0 to clear</span>
+  <div id="bigStars"></div>
+ </div>
+</dialog>
+<script>
+const titles=["Static Cling","Glass Virga","Vesperwing","Sunwrit","Snell’s Fault","Shear Bloom","Spall","Heartwood","Sightline","Quench","High Water, Sixth Floor","Imago of a Sun","Fissure Fern","The Nodal Gamelan","Noon, Cracked Open","Hadal Fire","Aftershock","Arrested Tide","Fresnel","Halation","After Tension","Fault Light","Nacre","Chromatic Aberration","Slipstream"];
+const embedded=false;
+const sources=null;
+const $=s=>document.querySelector(s), key='lightbreak-ratings-v1';
+const grid=$('#grid'), viewer=$('#viewer'), sort=$('#sort'), stage=$('.stage');
+const submittedOrder='uavqbxstnjrcpowymkfgihdle';
+const roundSix={z:'Unsealed',aa:'Shear Key',ab:'Tidal Limit',ac:'Splay',ad:'Glassfall'};
+const entries=titles.map((name,i)=>({name,id:String.fromCharCode(97+i),round:1+Math.floor(i/5)}));
+for(const [id,name] of Object.entries(roundSix))entries.push({id,name,round:6});
+const available=!!document.createElement('canvas').getContext('webgl2');
+const canPlay=e=>available||'bklm'.includes(e.id);
+const label=e=>e.id.toUpperCase()+' · '+e.name;
+const ratings={};
+const orderKey='lightbreak-order-v2', historyStack=[];
+const byId=id=>entries.find(e=>e.id===id);
+let ranking=[...Array.from(submittedOrder,byId),...entries.filter(e=>e.round===6)];
+const rankingMode=()=>sort.value==='rank';
+let saved=true, current=null, sequence=[], playing=null, motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+try{
+ const stored=JSON.parse(localStorage.getItem(key)||'{}');
+ for(const {id} of entries){
+  if(Number.isInteger(stored[id])&&stored[id]>0&&stored[id]<=5)ratings[id]=stored[id];
+ }
+ localStorage.setItem(key,JSON.stringify(ratings));
+}catch{saved=false}
+try{
+ const ids=JSON.parse(localStorage.getItem(orderKey)||'[]');
+ const restored=ids.map(byId);
+ if(restored.length===entries.length&&restored.every(Boolean)&&new Set(restored).size===entries.length)ranking=restored;
+}catch{saved=false}
+function paint(stars,value){
+ [...stars.children].forEach((button,i)=>button.classList.toggle('on',i<value));
+}
+function mark(stars,e){
+ const value=ratings[e.id]||0;
+ paint(stars,value);
+ stars.setAttribute('aria-label',label(e)+(value?', '+value+' out of 5':', unrated'));
+ [...stars.children].forEach((button,i)=>{
+  button.setAttribute('aria-pressed',i+1===value);
+  button.title=i+1===value?'Clear rating':(i+1)+' out of 5';
+ });
+}
+function starRow(e){
+ const stars=document.createElement('div');
+ stars.className='stars';stars.setAttribute('role','group');
+ for(let n=1;n<=5;n++){
+  const button=document.createElement('button');
+  button.setAttribute('aria-label',n+' out of 5 for '+e.name);
+  button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.2 15.1 8.6 22.1 9.6 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 1.9 9.6 8.9 8.6Z"/></svg>';
+  button.onclick=()=>rate(e,ratings[e.id]===n?0:n);
+  button.onpointerenter=event=>{if(event.pointerType==='mouse')paint(stars,n)};
+  stars.append(button);
+ }
+ stars.onpointerleave=()=>paint(stars,ratings[e.id]||0);
+ mark(stars,e);
+ return stars;
+}
+function refresh(){
+ const n=Object.keys(ratings).length;
+ $('#count').textContent=n+' / '+entries.length+' rated';
+ $('#fill').style.width=n*100/entries.length+'%';
+ $('#save').textContent=saved?(embedded?(rankingMode()?'1 = favorite':''):'Saved in this browser'):'Session only';
+ $('#undo').disabled=!historyStack.length;
+ $('#copy').disabled=!rankingMode()&&!n;
+ $('#copy').textContent=rankingMode()?'Copy order':'Copy scores';
+ $('#summary').hidden=true;
+}
+function rate(e,n){
+ if(n)ratings[e.id]=n;else delete ratings[e.id];
+ try{localStorage.setItem(key,JSON.stringify(ratings));saved=true}catch{saved=false}
+ mark(e.stars,e);
+ if(current===e)mark($('#bigStars .stars'),e);
+ refresh();
+ if(!viewer.open&&!rankingMode()&&sort.value!=='all')arrange();
+}
+function ordered(){
+ if(rankingMode())return ranking;
+ if(sort.value==='high')return [...entries].sort((a,b)=>(ratings[b.id]||0)-(ratings[a.id]||0));
+ if(sort.value==='todo')return entries.filter(e=>!ratings[e.id]);
+ return entries;
+}
+function stop(){
+ if(!playing)return;
+ playing.poster.querySelector('iframe')?.remove();
+ playing.poster.setAttribute('aria-pressed','false');playing=null;
+}
+function arrange(){
+ stop();
+ const shown=ordered();
+ $('main').classList.toggle('ranking',rankingMode());
+ $('#help').textContent=rankingMode()
+  ?'Drag the handles or choose a position by number. Put your favorite first. Stars are optional.'
+  :'Pick 1–5 stars. Click a score again to clear it. Return to My ranking to reorder.';
+ ranking.forEach((e,i)=>{
+  e.position.value=i+1;
+  e.up.disabled=i===0;
+  e.down.disabled=i===ranking.length-1;
+  e.grip.setAttribute('aria-label','Move '+e.name+', position '+(i+1)+' of '+ranking.length);
+ });
+ grid.replaceChildren(...shown.map(e=>e.card));
+ $('#empty').hidden=!!shown.length;
+ refresh();
+}
+function commitOrder(e,focus){
+ try{localStorage.setItem(orderKey,JSON.stringify(ranking.map(item=>item.id)));saved=true}catch{saved=false}
+ arrange();
+ const index=ranking.indexOf(e);
+ $('#status').textContent=e.name+' moved to position '+(index+1);
+ if(focus){
+  (focus.disabled?e.grip:focus).focus({preventScroll:true});
+  e.card.scrollIntoView({block:'nearest'});
+ }
+ e.card.classList.add('moved');
+}
+function move(e,to,focus){
+ const from=ranking.indexOf(e);
+ to=Math.max(0,Math.min(ranking.length-1,to));
+ if(from===to)return;
+ historyStack.push({e,from});
+ ranking.splice(from,1);
+ ranking.splice(to,0,e);
+ commitOrder(e,focus);
+}
+$('#undo').onclick=()=>{
+ const last=historyStack.pop();
+ if(!last)return;
+ ranking.splice(ranking.indexOf(last.e),1);
+ ranking.splice(last.from,0,last.e);
+ commitOrder(last.e,last.e.grip);
+};
+function addRankControls(e){
+ const left=document.createElement('div'),right=document.createElement('div');
+ left.className='rankControls';right.className='steps';
+ left.innerHTML='<button class="grip" title="Drag to rank or use the arrow keys"><svg viewBox="0 0 18 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="13" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="13" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="13" cy="19" r="2"/></svg></button><select></select>';
+ right.innerHTML='<button>↑</button><button>↓</button>';
+ e.grip=left.firstElementChild;
+ e.position=left.lastElementChild;
+ e.up=right.firstElementChild;
+ e.down=right.lastElementChild;
+ e.position.setAttribute('aria-label','Rank for '+e.name);
+ for(let n=1;n<=entries.length;n++)e.position.add(new Option(String(n),n));
+ e.position.onchange=()=>move(e,Number(e.position.value)-1,e.position);
+ e.up.setAttribute('aria-label','Move '+e.name+' up');
+ e.down.setAttribute('aria-label','Move '+e.name+' down');
+ e.up.onclick=()=>move(e,ranking.indexOf(e)-1,e.up);
+ e.down.onclick=()=>move(e,ranking.indexOf(e)+1,e.down);
+ e.grip.onkeydown=event=>{
+  const i=ranking.indexOf(e);
+  const to={ArrowUp:i-1,ArrowDown:i+1,Home:0,End:ranking.length-1}[event.key];
+  if(typeof to==='number'){event.preventDefault();move(e,to,e.grip)}
+ };
+ e.card.prepend(left);
+ e.card.append(right);
+ e.card.onanimationend=()=>e.card.classList.remove('moved');
+ e.grip.onpointerdown=event=>startDrag(event,e);
+}
+
+// Keep pointer capture on the handle. Only change the DOM after the drop.
+let cancelDrag=null;
+function startDrag(event,e){
+ if(cancelDrag||event.button!==0||!event.isPrimary)return;
+ const grip=e.grip,from=ranking.indexOf(e),pointer=event.pointerId;
+ grip.setPointerCapture(pointer);
+ const boxes=ranking.map(item=>item.card.getBoundingClientRect());
+ const start=boxes[from],offset=event.clientY-start.top,initialScroll=scrollY;
+ let y=event.clientY,to=from,raf=0;
+ function draw(){
+  const delta=scrollY-initialScroll;
+  const top=Math.max(boxes[0].top,Math.min(boxes.at(-1).bottom-start.height,y-offset+delta));
+  const center=top+start.height/2;
+  to=from;
+  while(to>0&&center<boxes[to].top)to--;
+  while(to<boxes.length-1&&center>boxes[to].bottom)to++;
+  ranking.forEach((item,i)=>{
+   const dy=i===from?top-start.top:i>=to&&i<from?start.height:i>from&&i<=to?-start.height:0;
+   item.card.style.transform=dy?'translateY('+dy+'px)':'';
+  });
+ }
+ function tick(){
+  const upper=Math.max(0,$('#tools').getBoundingClientRect().bottom)+48;
+  const dy=y<upper?-Math.min(22,(upper-y)*.35):Math.max(0,Math.min(22,(y-innerHeight+56)*.35));
+  if(dy)window.scrollBy(0,dy);
+  draw();
+  raf=requestAnimationFrame(tick);
+ }
+ function finish(drop){
+  cancelAnimationFrame(raf);
+  grip.onpointermove=grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=null;
+  if(grip.hasPointerCapture(pointer))grip.releasePointerCapture(pointer);
+  cancelDrag=null;
+  e.card.classList.remove('lifted');
+  for(const item of ranking)item.card.style.transform='';
+  if(drop)move(e,to);
+ }
+ cancelDrag=()=>finish(false);
+ grip.onpointercancel=grip.onlostpointercapture=cancelDrag;
+ grip.onpointermove=ev=>{if(ev.pointerId===pointer)y=ev.clientY};
+ grip.onpointerup=ev=>{if(ev.pointerId===pointer){y=ev.clientY;draw();finish(true)}};
+ e.card.classList.add('lifted');
+ raf=requestAnimationFrame(tick);
+}
+window.addEventListener('blur',()=>cancelDrag?.());
+window.addEventListener('keydown',event=>{
+ if(!cancelDrag)return;
+ event.preventDefault();
+ if(event.key==='Escape')cancelDrag();
+},true);
+function play(where,e){
+ const frame=document.createElement('iframe');
+ frame.title=e.name;
+ frame.setAttribute('sandbox','allow-scripts');
+ if(embedded)frame.srcdoc=sources[e.id];else frame.src=e.id+'/index.html';
+ where.append(frame);
+}
+function toggle(e){
+ const pause=playing===e;
+ stop();
+ if(!pause&&canPlay(e)){
+  playing=e;
+  e.poster.setAttribute('aria-pressed','true');
+  play(e.poster,e);
+ }
+}
+function show(e){
+ current=e;
+ $('#title').textContent=label(e);
+ $('#position').textContent=(sequence.indexOf(e)+1)+' / '+sequence.length;
+ $('#bigStars').replaceChildren(starRow(e));
+ stage.querySelector('iframe')?.remove();
+ const img=stage.querySelector('img');
+ img.src=e.image.src;img.alt=e.name;
+ $('#motion').disabled=!canPlay(e);
+ $('#motion').textContent=canPlay(e)?'Motion':'Needs WebGL 2';
+ $('#motion').setAttribute('aria-pressed',motion&&canPlay(e));
+ if(motion&&canPlay(e))play(stage,e);
+}
+function step(i){
+ show(sequence[(sequence.indexOf(current)+i+sequence.length)%sequence.length]);
+}
+for(const e of entries){
+ const card=document.createElement('article');
+ card.dataset.id=e.id;
+ card.innerHTML='<button class="poster"><img loading="lazy" alt=""></button><div class="bar"><div class="caption"><span class="letter"></span></div></div>';
+ e.card=card;e.image=card.querySelector('img');e.poster=card.querySelector('button');
+ e.image.src=e.id+'/span.jpg';
+ e.image.alt=label(e);
+ card.querySelector('.letter').textContent=e.id.toUpperCase();
+ card.querySelector('.caption').append(e.name);
+ e.stars=starRow(e);
+ card.querySelector('.bar').append(e.stars);
+ addRankControls(e);
+ if(embedded){
+  e.poster.disabled=!canPlay(e);
+  e.poster.setAttribute('aria-pressed','false');
+  e.poster.title=canPlay(e)?'Toggle animation':'Animation needs WebGL 2';
+  e.poster.onclick=()=>toggle(e);
+ }else{
+  e.poster.title='Open '+e.name;
+  e.poster.onclick=()=>{sequence=ordered();viewer.showModal();show(e)};
+ }
+}
+sort.onchange=()=>{arrange();window.scrollTo(0,0)};
+$('#jump').onclick=event=>{
+ event.preventDefault();
+ if(!rankingMode()){sort.value='rank';arrange()}
+ const firstNew=ranking.find(e=>e.round===6);
+ firstNew.card.scrollIntoView({block:'start'});
+ firstNew.position.focus({preventScroll:true});
+};
+$('#prev').onclick=()=>step(-1);
+$('#next').onclick=()=>step(1);
+$('#motion').onclick=()=>{motion=!motion;show(current)};
+$('#bezel').onclick=()=>$('#bezel').setAttribute('aria-pressed',stage.classList.toggle('split'));
+$('#close').onclick=()=>viewer.close();
+$('#expand').hidden=!document.fullscreenEnabled;
+$('#expand').onclick=()=>stage.requestFullscreen();
+viewer.onclose=()=>{
+ stage.querySelector('iframe')?.remove();
+ current=null;
+ if(!rankingMode()&&sort.value!=='all')arrange();
+};
+document.addEventListener('keydown',event=>{
+ if(!viewer.open||event.ctrlKey||event.altKey||event.metaKey)return;
+ if(event.key==='ArrowRight')step(1);
+ else if(event.key==='ArrowLeft')step(-1);
+ else if(/^[0-5]$/.test(event.key))rate(current,Number(event.key));
+ else return;
+ event.preventDefault();
+});
+function share(){
+ if(rankingMode())return 'Favorite to least favorite — '+ranking.map(e=>e.id.toUpperCase()).join(' > ');
+ return entries.filter(e=>ratings[e.id]).map(e=>e.id.toUpperCase()+' '+ratings[e.id]+'/5').join(', ');
+}
+$('#copy').onclick=async()=>{
+ const text=share();
+ try{
+  await navigator.clipboard.writeText(text);
+  $('#copy').textContent='Copied';
+ }catch{
+  const field=$('#summary');
+  field.value=text;field.hidden=false;field.focus();field.select();
+  $('#copy').textContent='Select text';
+ }
+};
+$('#csv').onclick=()=>{
+ const rows=['Rank,Letter,Title,Round,Rating out of 5'];
+ ranking.forEach((e,i)=>rows.push([i+1,e.id.toUpperCase(),'"'+e.name.replaceAll('"','""')+'"',e.round,ratings[e.id]||''].join(',')));
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ link.download='lightbreak-ratings.csv';
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+};
+arrange();
+</script>
+</html>
+

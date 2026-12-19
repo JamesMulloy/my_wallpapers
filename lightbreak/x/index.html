@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>Chromatic Aberration</title>
+<style>*{margin:0}html,body,canvas{display:block;width:100%;height:100%;overflow:hidden;background:#04040a}</style>
+<canvas></canvas>
+<script>
+const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
+const program=gl.createProgram();
+function shader(type,src){
+ const part=gl.createShader(type);
+ gl.shaderSource(part,'#version 300 es\n'+src);
+ gl.compileShader(part);
+ if(!gl.getShaderParameter(part,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(part));
+ gl.attachShader(program,part);
+}
+shader(gl.VERTEX_SHADER,`void main(){
+ vec2 v=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+ gl_Position=vec4(v,0.,1.);
+}`);
+shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+uniform float t;
+uniform vec2 res;
+out vec4 col;
+float sq(float x){return x*x;}
+float gauss(float x){return exp(-x*x);}
+float hash(vec2 p){
+ vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
+ a+=dot(a,a.yzx+33.33);
+ return fract((a.x+a.y)*a.z);
+}
+vec3 hue(float a){return .5+.5*cos(6.28318*(a-vec3(.0,.3333,.6667)));}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+
+// Dispersion from a long softbox seen through a wedge of changing thickness.
+vec3 fire(float h){
+ vec3 c=.5+.5*cos(6.2831853*(h-vec3(.98,.315,.65)));
+ return c*c;
+}
+float ribbon(float d,float w,float blur){
+ float u=w+blur;
+ return exp2(-1.44*sq(d/u))*sqrt(w/u);
+}
+vec3 wedge(vec3 behind,vec2 p,vec2 tip,float a,float taper,float phase,float shade,float blur){
+ vec2 q=rot(-a)*(p-tip);
+ float x=q.x;
+ float fault=9.,plane=0.;
+ if((phase==.62||phase==.015)&&x>.0){
+   float h=q.y+phase*3.;
+   float z=.29*abs(fract(h*3.1)-.5)+.085*abs(fract(h*6.55)-.5)+.022*abs(fract(h*29.37)-.5)+.0015*abs(fract(h*130.)-.5);
+   plane=sign(fract(h*3.1)-.5)*.57+.31*sign(fract(h*6.55)-.5)+.12*sign(fract(h*29.37)-.5);
+   fault=x+(phase==.62?.67:.35)*q.y-z-(phase==.62?.68:.48);
+   if(fault>0.){
+     q.y+=.043+.011*sin(t*.205+phase*25.);
+     x-=.04; phase+=.021;
+   }
+ }
+ float thick=max(0.,x*taper+.006);
+ float v=q.y/max(.001,thick);
+ float shear=.28*abs(sin(phase*52.))*step(blur,.003);
+ float cut1=.095+1.55*q.y-abs(.024-q.y)*.41;
+ float cut2=.071-q.y*.99+abs(q.y+.012)*.82;
+ float end=x-max(cut1,cut2)*shear*5.35;
+ float top=thick-q.y, bottom=thick+q.y;
+ float d=min(top,bottom);
+ float az=.027*sin(.27*t+phase*11.)+.019*cos(.19*t+phase);
+ float soft=blur+.00055+.003*max(x-1.45,0.);
+ float gate=smoothstep(-soft,soft,min(min(end,d),abs(fault)-.011));
+ vec3 ice=fire(phase+.15*az);
+ float halo=ribbon(d,.029,soft)*gauss((x-.68)*1.68)*.23;
+ behind+=halo*ice;
+ if(gate<=0.)return behind;
+ float f=clamp(.5+.5*v,0.,1.);
+ float center=x*.32+.56*f+phase*2.+az;
+ float power=.095+.91*sq(sin(center*4.8));
+ float glint=x-.54-az*6.-.28*sin(phase*13.);
+ vec3 edge=fire(phase+.52*f+.19*x);
+ vec3 plasma=fire(phase-.22*f+.23*x+az);
+ float z=q.y+x*(.08+.14*sin(phase*27.))-.09+az;
+ vec3 c=.024*vec3(.5,.72,1.45)+.05*ice;
+ // Internal images of an oblique strip in the polished front and rear.
+ float sheet=.4+.55*cos(4.*f+x*2.2+phase*16.);
+ c+=plasma*power*(.40+.44*sheet);
+ c+=pow(ice,vec3(.65))*ribbon(z,.107,soft)*.52;
+ c+=.54*vec3(.87,.93,1.)*ribbon(z-.042,.0022,soft);
+ c+=vec3(1.,.94,.86)*ribbon(z-.047,.021,soft)*.31;
+ float k=top-.22*thick;
+ c*=.48+.52*smoothstep(-soft,soft,k);
+ c+=.22*ice*ribbon(k-.015,.035,soft);
+ c+=.52*vec3(.64,.81,1.)*ribbon(k,.0013,soft);
+ float refractD=.083+x*.024;
+ vec3 rainbow=fire(.83-(bottom/refractD)*.77+.14*phase);
+ float u=bottom-refractD*.47;
+ c+=rainbow*(.065+1.53*power*power)*ribbon(u,refractD*.30,soft);
+ c+=.45*rainbow*ribbon(u+.035,.004,soft);
+ c+=edge*.4*gauss(d*23.)+.64*ice*ribbon(top-.02,.018,soft);
+ // A chain of fine parallel caustics inside the shallow bevel.
+ float r=top/(.15+x*.44);
+ float lobe=sin(13.*x+4.*f+phase*22.+t*.26);
+ float striae=sin(241.*r+3.*x+.067*sin(480.*q.y));
+ c+=vec3(.5,.69,.84)*(.33*pow(.5+.5*striae,6.)+.075)*gauss(r*8.)*(.54+.46*lobe)*exp(-112.*soft);
+ c+=ribbon(bottom-.012,.0012,soft)*.94*power;
+ c+=.52*ribbon(top-.006,.001,soft);
+ c+=fire(f*.39+phase)*gauss((f-.35)*19.)*gauss((x-.29)*2.)*.22;
+ c=mix(c,behind.brg,.16*(1.-power));
+ float mirror=bottom-.31*thick-.051;
+ float m=step(.0031,blur);
+ c*=.13+.87*smoothstep(-soft*1.5,soft*1.5,mirror)+.31*gauss(mirror*9.);
+ c+=.91*edge*ribbon(mirror+.018,.021,soft);
+ c+=.8*vec3(.83,.91,1.)*ribbon(mirror+.024,.0018,soft);
+ c+=.22*behind.rgb*gauss(mirror*45.);
+ c+=vec3(.65,.84,.97)*ribbon(mirror-.004,.002,soft)*(.48+.4*power);
+ c*=mix(.54+power*.81,.54,m);
+ c=c*shade*(.27+.73*smoothstep(.0,.3,x));
+ c+=vec3(1.,.99,.97)*ribbon(d,.0016,soft)*(.28+1.22*power);
+ c+=vec3(.97,.8,.72)*gauss(glint*3.3)*ribbon(d,.013,soft)*.65;
+ c+=ice*ribbon(bottom-.036,.014,soft)*1.16*gauss(glint*4.);
+ float b=abs(end);
+ if(shear>0.&&b<.094){
+   float s=q.y+.3*end;
+   vec3 wall=(.45+sin(s*47.+phase*19.)*.34)*fire(.67+end*4.3+phase*.5+q.y*2.9);
+   wall+=ribbon(s-.013,.003,soft)*vec3(.84,.91,.98);
+   wall+=ribbon(b-.043,.001,soft)*.65;
+   wall*=mix(1.,.4,step(cut1,cut2));
+   c=mix(c,wall+.29*behind,(1.-smoothstep(.034,.036,b)));
+   c+=vec3(.83,.89,1.)*(ribbon(b,.002,soft)+ribbon(b-.035,.001,soft)*.88);
+   c+=.33*ice*ribbon(b-.022,.01,soft);
+ }
+ float fd=abs(fault)-.011;
+ if(fd<.109){
+   float halfwidth=fault<0.?.062:.029;
+   float vf=fd/halfwidth;
+   float s=sin(q.y*31.+.26*t+phase*17.);
+   vec3 facet=fire(.37+.07*vf+phase*1.35+.54*s+.13*plane);
+   float shearLine=q.y*8.-.35*vf+.16*plane;
+   float reflection=abs(fract(shearLine-.11*sin(t*.16+phase*24.))-.5);
+   vec3 cut=.18*behind+.11*c+.74*facet*(.7+.39*s)*(.57+.42*plane);
+   cut+=vec3(.78,.89,1.)*(1.55*gauss(reflection*28.)+.33*gauss(reflection*7.));
+   cut+=.55*fire(.67+reflection+.25*s)*gauss((reflection-.12)*16.);
+   cut+=ribbon(vf-.18,.01,.03)*.48+ribbon(vf-.81,.012,.02)*.38;
+   cut*=.76+.22*sin(27.*vf+phase*211.+2.*s);
+   c=mix(c,cut,1.-smoothstep(halfwidth-soft,halfwidth+soft,fd));
+   c+=vec3(.8,.92,.99)*(ribbon(fd,.002,soft)+.64*ribbon(fd-halfwidth,.0026,soft));
+   c+=.18*facet*ribbon(fd-halfwidth-.015,.012,soft);
+   c+=.24*gauss(s*3.8)*gauss(fd*22.);
+ }
+ return mix(behind,c,gate);
+}
+void main(){
+ vec2 p=(gl_FragCoord.xy/res-.5)*vec2(3.5555556,1.);
+ vec3 c=vec3(.011,.013,.028)+vec3(.08,.035,.28)*gauss(length(p-vec2(.3,.2))*1.45);
+ c=wedge(c,p,vec2(-1.57,-.8),.74,.26,.72,.69,.031);
+ c=wedge(c,p,vec2(1.75,.64),3.67,.34,.51,.48,.046);
+ c=wedge(c,p,vec2(.9,-.62),.75,.13,.85,.69,.012);
+ c=wedge(c,p,vec2(-.39,.34),3.75,.225,.015,.8,.0023);
+ c=wedge(c,p,vec2(-.82,-.33),.68,.25,.97,1.,.0002);
+ c=wedge(c,p,vec2(-.10,.12),3.76,.142,.59,.66,.0004);
+ c=wedge(c,p,vec2(.98,-.21),.68,.25,.55,1.1,.0005);
+ c=wedge(c,p,vec2(.08,.74),3.89,.041,.74,.55,.01);
+ c=wedge(c,p,vec2(1.26,.43),3.78,.24,.62,1.,.0004);
+ c=wedge(c,p,vec2(.91,.09),.91,.087,.82,.93,.0007);
+ c=wedge(c,p,vec2(-1.77,-.31),.84,.30,.58,.51,.023);
+ c=wedge(c,p,vec2(1.72,-.14),3.91,.14,.93,.42,.015);
+ col=vec4(pow(1.-exp(-c*1.72),vec3(.93))+(hash(gl_FragCoord.xy)-.5)*.014,1.);
+}
+`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const timeLoc=gl.getUniformLocation(program,'t'),sizeLoc=gl.getUniformLocation(program,'res');
+const frozen=new URLSearchParams(location.search).get('t'), start=performance.now();
+function draw(seconds){
+ gl.uniform1f(timeLoc,seconds);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function resize(){
+ const d=Math.min(devicePixelRatio,3840/innerWidth);
+ canvas.width=Math.max(1,Math.round(innerWidth*d));canvas.height=Math.max(1,Math.round(innerHeight*d));
+ gl.viewport(0,0,canvas.width,canvas.height);
+ gl.uniform2f(sizeLoc,canvas.width,canvas.height);
+ draw(frozen===null?(performance.now()-start)/1000:Number(frozen));
+}
+window.addEventListener('resize',resize);
+resize();
+if(frozen===null){
+ let last=0;
+ function frame(now){
+   if(!document.hidden&&now-last>1000/32){draw((now-start)/1000);last=now}
+   requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+}
+</script></html>

@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tide Organ</title>
+<style>
+html, body, canvas { margin: 0; width: 100%; height: 100%; overflow: hidden; display: block; background: #131433 }
+</style>
+<canvas></canvas>
+<script>
+'use strict';
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl2', {alpha:false, antialias:false});
+const common = `#version 300 es
+precision highp float;
+const float pi = 3.14159265;
+const float horizon = .353;
+const vec2 sun = vec2(2.682,.494);
+uniform float time;
+uniform vec2 res;
+uniform sampler2D grain;
+uniform sampler2D sky;
+uniform sampler2D pipes;
+uniform sampler2D echo;
+float noise(vec2 p) {
+  vec2 f=fract(p);
+  return textureLod(grain,(floor(p)+f*f*(3.-2.*f)+.5)/512.,0.).r;
+}
+float sq(float x){return x*x;}
+mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+vec2 pixel(vec2 uv){
+  return vec2(uv.x*3.5555556,uv.y);
+}
+vec2 uvOf(vec2 p){return p/vec2(3.5555556,1.);}
+`;
+const plane = `
+out vec2 uv;
+void main(){
+  uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+  gl_Position=vec4(uv*2.-1.,0.,1.);
+}`;
+const landscape = `
+in vec2 uv;
+out vec4 color;
+float clouds(vec2 p){
+  float n=0., a=.52;
+  for(int i=0;i<7;i++){
+    n+=a*noise(p);
+    p=mat2(1.79,1.03,-1.03,1.79)*p;
+    a*=.51;
+  }
+  return n;
+}
+float ridge(float x,float seed){
+  float z=0., a=.58;
+  for(int i=0;i<10;i++){
+    z+=a*abs(2.*noise(vec2(x,seed))-1.);
+    x=x*2.09+34.12;
+    a*=.514;
+  }
+  return z;
+}
+void main(){
+  vec2 p=pixel(uv), q=p-sun;
+  float d=length(q);
+  float h=max(0.,p.y-horizon);
+  float side=smoothstep(.4,2.93,p.x);
+  vec3 top=mix(vec3(.039,.087,.195),vec3(.153,.119,.285),side);
+  vec3 mid=mix(vec3(.23,.4,.61),vec3(.743,.415,.553),side);
+  vec3 low=mix(vec3(.935,.64,.694),vec3(1.,.751,.473),side);
+  float haze=exp(-h*6.5);
+  float east=exp(-abs(q.x)*2.75);
+  vec3 c=mix(mid,top,smoothstep(.09,.75,h+.063*sin(p.x*3.)));
+  c=mix(c,low,haze*1.09);
+  vec2 z=vec2(p.x*2.85,1.1/(.1+h));
+  z.y+=clouds(z*.78)*.72;
+  float cloud=clouds(z*vec2(1.,2.8));
+  float wisps=smoothstep(.45,.82,cloud)*smoothstep(.01,.17,h);
+  c+=wisps*mix(vec3(.35,.124,.166),vec3(.137,.109,.194),smoothstep(.17,.49,h));
+  c+=vec3(.66,.34,.105)*exp(-d*4.9)+vec3(.39,.25,.146)*exp(-d*13.);
+  c+=vec3(.3,.15,.066)*exp(-abs(q.y)*28.-abs(q.x)*3.);
+  c=mix(c,vec3(1.,1.,.932),1.-smoothstep(.048,.0495,d));
+  c+=vec3(.38,.27,.25)*exp(-abs(d-.049)*98.);
+  float star=noise(floor(p*850.));
+  c+=max(0.,star-.99)*26.*smoothstep(.31,.72,h)*max(0.,1.-length(fract(p*850.)-.5)*2.);
+  for(int i=0;i<5;i++){
+    float l=float(i)/4.;
+    float x=p.x*(1.34+1.65*l)+float(i)*31.527;
+    float high=pow(abs(cos(2.13*p.x-.28+1.2*l)),4.);
+    float amp=(.076+.202*high+.081*sq(sin(5.*p.x+2.8*l)))*(1.-.63*l);
+    amp*=1.-.66*exp(-3.*abs(q.x));
+    float height=(1.-ridge(x,11.+l*41.))*amp+.014-.027*l;
+    float mask=smoothstep(-.001,.001,height-h);
+    vec3 rock=mix(vec3(.413,.39,.557),vec3(.047,.103,.188),l);
+    rock+=vec3(.162,.068,.1)*side;
+    float fog=exp(-h*(21.+42.*l));
+    rock=mix(rock,low,.47*fog+.24*(1.-l));
+    rock+=vec3(.735,.378,.162)*east*(1.-l*.6);
+    c=mix(c,rock,mask);
+  }
+  color=vec4(c,1.);
+}`;
+const organ = `
+uniform vec4 form;
+uniform vec3 tilt;
+uniform float mirror;
+in vec4 strip;
+out vec3 xyz;
+out vec3 normal;
+out vec3 axis;
+out vec3 facet;
+out vec3 param;
+out vec2 point;
+out float level;
+vec3 project(vec3 v){
+  v.xz=rot(tilt.x+.09*sin(time*.063+tilt.z))*v.xz;
+  v.xy=rot(tilt.y)*v.xy;
+  return v;
+}
+void main(){
+  float phase=time*.071+tilt.z;
+  float a=strip.x;
+  vec3 radial=vec3(cos(a),sin(a),0.);
+  vec3 along=vec3(-radial.y,radial.x,0.);
+  float twist=a*1.5+phase+.39*sin(3.*a-phase);
+  float sweep=.19*sin(3.*a-phase)+.135*sin(2.*a+.9);
+  float thickness=form.w*(1.+.42*sin(a*2.+phase)+.09*cos(5.*a-phase));
+  vec2 corner=vec2(cos(strip.y),sin(strip.y));
+  vec2 profile=sign(corner)*pow(abs(corner),vec2(.2));
+  vec2 nn=sign(corner)*pow(abs(corner),vec2(1.8));
+  mat2 blade=rot(twist);
+  vec2 shape=blade*(profile*vec2(1.4,.39));
+  vec2 n=normalize(blade*(nn/vec2(1.4,.39)));
+  vec3 center=radial*form.z+vec3(0.,0.,sweep*form.z);
+  float index=strip.w;
+  float lip=1.-.03*pow(abs(strip.z),5.);
+  lip*=1.+.13*cos(index*7.+phase)+.048*sin(index*23.+2.*phase);
+  vec3 pos=center+(radial*shape.x+vec3(0.,0.,shape.y))*thickness*lip;
+  xyz=project(pos);
+  normal=project(radial*n.x+vec3(0.,0.,n.y));
+  axis=project(along);
+  facet=project(radial*cos(twist)+vec3(0.,0.,sin(twist)));
+  param=strip.xyz;
+  float base=form.z>.3?.298:.329;
+  level=form.y+xyz.y-base;
+  point=vec2(form.x+xyz.x,base+mirror*level)-xyz.z*vec2(0.,.068);
+  gl_Position=vec4(uvOf(point)*2.-1.,-xyz.z,1.);
+}`;
+const crystal = `
+in vec3 xyz;
+in vec3 normal;
+in vec3 axis;
+in vec3 facet;
+in vec3 param;
+in vec2 point;
+in float level;
+uniform vec4 form;
+uniform float mirror;
+uniform vec3 tilt;
+out vec4 color;
+vec3 spectrum(float x){
+  vec3 wave=.5+.5*cos(6.28318*(vec3(1.,1.18,1.37)*x+vec3(.0,.57,.25)));
+  return .033+.967*wave*wave;
+}
+vec3 light(vec3 d){
+  float y=d.y+.097*cos(d.x*7.+d.z*4.);
+  float line=abs(y);
+  vec3 base=mix(vec3(.004,.013,.047),vec3(.144,.282,.412),smoothstep(.0,.72,y));
+  base+=vec3(.77,.86,.97)*exp(-line*9.);
+  base+=vec3(1.35,.74,.305)*exp(-abs(y+.06)*45.)*smoothstep(-.4,.78,d.x);
+  base+=vec3(.88,1.,.94)*smoothstep(.71,.74,d.y)*(1.-smoothstep(.87,.99,d.y));
+  base+=vec3(.24,.39,.71)*exp(-abs(y+.58)*14.);
+  base+=vec3(2.,1.75,1.3)*pow(max(0.,dot(d,normalize(vec3(1.,.4,-.25)))),70.);
+  return base;
+}
+void main(){
+  if(level<0.) discard;
+  float a=param.x, b=param.y, t=param.z;
+  float v=time*.071+tilt.z;
+  vec3 view=normalize(vec3(.04*(1.78-point.x),-.076*mirror,1.));
+  vec3 tang=normalize(axis);
+  float bevel=pow(abs(t),5.);
+  vec3 N=normalize(normal+tang*(t*(.048+.47*bevel)+.09*sin(a*5.-v)));
+  if(dot(N,view)<0.) N=-N;
+  float mu=clamp(dot(view,N),0.,1.);
+  float fresnel=.045+.955*pow(1.-mu,4.);
+  vec3 reflected=reflect(-view,N);
+  vec3 through=refract(-view,N,.67);
+  vec3 facetN=normalize(facet);
+  vec3 inner=reflect(through,facetN);
+  vec3 other=reflect(through,normalize(cross(facetN,tang)));
+  float cut=dot(facetN,through);
+  float band=sin(b*2.+.7*cos(a*3.-v)+.28*t);
+  float film=1.1*mu+.36*sin(a*2.-v)+.37*cut+.16*band+.015*t;
+  vec3 iridescence=spectrum(film);
+  vec3 env=light(reflected);
+  vec3 caustic=light(inner)*(.57+.48*band)+light(other)*(.46-.39*band);
+  vec2 offset=(through.xy+inner.xy*.36)*form.w*1.85;
+  vec3 refracted=textureLod(sky,uvOf(vec2(point.x,form.y+xyz.y)+offset),1.).rgb;
+  vec3 dye=mix(vec3(.044,.84,1.),vec3(1.,.08,.25),.5+.5*sin(2.*a+.6*v));
+  dye=mix(dye,iridescence,.76);
+  vec3 c=caustic*.52*(.028+1.33*dye)+env*(.04+fresnel*1.5+.21*iridescence);
+  c+=refracted*(.115+.55*dye)*(.76+.23*sin(4.*b+v))*(1.-fresnel);
+  c+=iridescence*.235*sq(1.-mu);
+  c+=vec3(.58,.85,1.)*pow(abs(cos(b*2.)),98.)*(.07+env*.36);
+  c*=1.-.72*smoothstep(.92,1.,abs(t));
+  c+=vec3(.83,.89,1.)*exp(-abs(t-.88)*29.)*(.058+env*.32);
+  c+=vec3(.44,.59,.89)*exp(-abs(t+.73)*24.)*.26;
+  float sunward=exp(-length(vec2(point.x,form.y+xyz.y)-sun)*4.1);
+  c+=sunward*vec3(.78,.31,.075)*(.12+.29*caustic);
+  float edge=pow(abs(t),2.);
+  vec2 skyUV=uvOf(vec2(point.x,form.y+xyz.y)+.3*offset+form.w*vec2(.35*band,1.2*edge-.64*mu));
+  vec3 back=vec3(textureLod(sky,skyUV+vec2(0.,.01),0.).r,textureLod(sky,skyUV,0.).g,textureLod(sky,skyUV-vec2(0.,.01),0.).b);
+  c=pow(c,vec3(1.32));
+  c+=back*(.19+.35*edge)*mu;
+  float vein=sin(8.*b+5.*a+sin(b*4.)+2.*mu+.6*v);
+  c*=.865+.168*vein;
+  c+=vec3(.71,.93,1.)*pow(abs(cos(4.*b+v*.62+mu)),45.)*(.084+env*.3);
+  c+=.15*vec3(.85,.92,1.)*pow(.5-.5*vein,13.)*mu;
+  c+=vec3(.82,.92,1.)*pow(abs(cos(6.*b+1.4*a+v+t*.2)),32.)*(.26*env+.08);
+  c=mix(c,vec3(.235,.235,.342)+sunward*vec3(.46,.174,.086),.38*exp(-level*23.));
+  color=vec4(c,1.);
+}`;
+const finish = `
+in vec2 uv;
+out vec4 color;
+float waves(vec2 p){
+  vec2 drift=vec2(time*.17,time*.36);
+  return noise(p+drift)*.57+noise(p*2.74-drift)*.265+noise(p*5.18+drift.yx)*.125+noise(p*10.12-drift.yx)*.04;
+}
+void main(){
+  vec2 p=pixel(uv);
+  vec3 c=textureLod(sky,uv,0.).rgb;
+  vec2 lens=uv;
+  float water=horizon-p.y;
+  float depth=clamp(water/horizon,0.,1.);
+  float ripple=0.;
+  if(water>0.){
+    vec2 w=vec2(9.*(p.x-1.778),19.)/(.22+depth);
+    float f=waves(w);
+    float g=waves(w*vec2(.66,1.)+vec2(12.,.22));
+    ripple=(f-.5)*.173+(g-.5)*.097;
+    lens=uvOf(p+vec2((g-.5)*.026,ripple)*depth);
+    float lightline=1.-smoothstep(.0,.002,abs(g-.52));
+    vec2 reflected=vec2(p.x,horizon+water*.92+ripple*depth*2.);
+    c=textureLod(sky,uvOf(reflected),1.+depth*2.).rgb;
+    c=mix(c,vec3(.015,.044,.111),.34+depth*.58+ripple*1.85);
+    c+=vec3(1.,.59,.23)*exp(-abs(p.x-sun.x)*5.6)*(1.2-depth)*.31;
+    c+=vec3(1.,.792,.476)*smoothstep(.56,.7,f)*exp(-abs(p.x-sun.x)*16.);
+    c+=vec3(.4,.5,.685)*(lightline*.038+max(0.,f-.61)*.51);
+  }
+  vec4 reflection=textureLod(echo,lens,depth*2.);
+  vec4 glass=textureLod(pipes,uv,0.);
+  if(textureLod(pipes,uv,2.).a>.001){
+    vec2 stepUV=.44/res;
+    vec4 neighbours=textureLod(pipes,uv+stepUV,0.)+textureLod(pipes,uv-stepUV,0.)
+                   +textureLod(pipes,uv+vec2(stepUV.x,-stepUV.y),0.)
+                   +textureLod(pipes,uv+vec2(-stepUV.x,stepUV.y),0.);
+    glass=mix(glass,neighbours*.25,.44);
+  }
+  float dim=1.-smoothstep(.014,.37,water)*.63;
+  c=c*(1.-reflection.a)+reflection.rgb*dim+vec3(.02,.036,.069)*(1.-dim)*reflection.a;
+  if(water>0.){
+    bool nearArch=p.x<1.78;
+    float radius=nearArch?.269:.124;
+    vec2 delta=vec2(abs(p.x-(nearArch?.905:2.676))-radius,(p.y-(nearArch?.298:.329))*7.5);
+    float ring=length(delta)+ripple*.28;
+    float rings=pow(.5+.5*cos(193.*ring-time*1.34+sin(51.*ring-time)),7.);
+    float falloff=exp(-ring*(nearArch?6.:8.));
+    c+=vec3(.47,.64,.84)*falloff*rings*.42;
+    c*=1.-.22*falloff;
+  }
+  c=c*(1.-glass.a)+glass.rgb;
+  vec2 boat=vec2(.902+.033*sin(time*.044),.235+.0009*sin(time*1.7));
+  vec2 d=p-boat;
+  if(abs(d.x)<.053 && abs(d.y)<.082){
+    float below=step(d.y,0.);
+    d.x+=below*ripple*.099;
+    d.y=abs(d.y+below*ripple*.11);
+    d=rot(.062+.037*sin(time*1.16))*d*1.37;
+    float hull=1.-smoothstep(.0014,.003,abs(d.y-.002-.001*sq(d.x*38.))+.4*max(0.,abs(d.x)-.023));
+    float mast=(1.-smoothstep(.0003,.00135,abs(d.x)))*step(d.y,.065);
+    float sail=step(.01,d.y)*step(d.y,.061)*step(.001,d.x)*step(d.x,.41*(.061-d.y)+.002*sin(d.y*51.));
+    float jib=step(.009,d.y)*step(d.y,.048)*step(d.x,-.002-.12*(.048-d.y))*step(-d.x,.51*(.048-d.y));
+    vec3 linen=mix(vec3(1.,.437,.132),vec3(1.,.92,.68),.62+17.*d.x-4.*d.y+.05*sin(750.*d.y));
+    c=mix(c,linen,(sail+jib)*(1.-below*.72));
+    c=mix(c,vec3(.043,.023,.078),max(mast,hull)*(1.-below*.51));
+  }
+  vec3 bloom=textureLod(pipes,uv,4.5).rgb;
+  c+=max(vec3(0.),bloom-.33)*.25*dim;
+  c+=textureLod(pipes,uv,6.).rgb*.094*dim;
+  c+=vec3(1.,.56,.29)*exp(-abs(p.y-horizon)*98.)*(.027+.25*exp(-abs(p.x-sun.x)*4.));
+  c*=1.-.18*pow(length(uv-.5)*1.45,3.);
+  c+=(texture(grain,gl_FragCoord.xy/512.).r-.5)*.025;
+  color=vec4(c,1.);
+}`;
+
+function program(vertex, fragment){
+  const p=gl.createProgram();
+  for(const [type,body] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+    const s=gl.createShader(type);
+    gl.shaderSource(s,common+body);
+    gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p,s);
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  gl.useProgram(p);
+  for(const [unit,key] of ['grain','sky','pipes','echo'].entries()) gl.uniform1i(gl.getUniformLocation(p,key),unit);
+  return p;
+}
+const backdrop=program(plane,landscape), glass=program(organ,crystal), water=program(plane,finish);
+const seed=new Uint8Array(512*512);
+let rand=1217;
+for(let i=0;i<seed.length;i++){
+  rand=(Math.imul(rand,1664525)+1013904223)>>>0;
+  seed[i]=rand>>>24;
+}
+const tex=gl.TEXTURE_2D;
+gl.bindTexture(tex,gl.createTexture());
+gl.texImage2D(tex,0,gl.R8,512,512,0,gl.RED,gl.UNSIGNED_BYTE,seed);
+gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+function target(unit){
+  const fb=gl.createFramebuffer(), map=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0+unit);
+  gl.bindTexture(tex,map);
+  gl.texParameteri(tex,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(tex,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,map,0);
+  return fb;
+}
+const skyFB=target(1), pipesFB=target(2), echoFB=target(3);
+const depthBuffer=gl.createRenderbuffer();
+gl.bindRenderbuffer(gl.RENDERBUFFER,depthBuffer);
+for(const fb of [pipesFB,echoFB]){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthBuffer);
+}
+function ring(n,form,tilt){
+  const vao=gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const verts=[],ids=[],m=40;
+  const steps=[-1,-.91,-.81,-.55,0,.55,.81,.91,1];
+  for(let i=0;i<n;i++){
+    for(const s of steps){
+      for(let j=0;j<=m;j++){
+        const id=verts.length/4;
+        verts.push((i+.5+.5*s)*2*Math.PI/n,2*Math.PI*j/m,s,(i+.5)*2*Math.PI/n);
+        if(s!==-1 && j) ids.push(id-m-2,id-m-1,id,id,id-1,id-m-2);
+      }
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+  const attr=gl.getAttribLocation(glass,'strip');
+  gl.enableVertexAttribArray(attr);
+  gl.vertexAttribPointer(attr,4,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(ids),gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return {vao,form,tilt,count:ids.length};
+}
+const rings=[
+  ring(146,[.905,.48,.317,.083],[.465,-.26,.33]),
+  ring(83,[2.676,.461,.226,.057],[-.88,.341,2.75])
+];
+function use(p,t){
+  gl.useProgram(p);
+  gl.uniform2f(gl.getUniformLocation(p,'res'),canvas.width,canvas.height);
+  gl.uniform1f(gl.getUniformLocation(p,'time'),t);
+}
+function resize(){
+  const scale=Math.min(devicePixelRatio,4096/innerWidth);
+  canvas.width=Math.round(innerWidth*scale);
+  canvas.height=Math.round(innerHeight*scale);
+  gl.viewport(0,0,canvas.width,canvas.height);
+  for(const unit of [1,2,3]){
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.texImage2D(tex,0,gl.RGBA8,canvas.width,canvas.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  }
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,canvas.width,canvas.height);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,skyFB);
+  use(backdrop,0);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.generateMipmap(tex);
+}
+function frame(ms){
+  const t=ms*.001;
+  for(const side of [1,-1]){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,side>0?pipesFB:echoFB);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    use(glass,t);
+    for(const r of rings){
+      gl.bindVertexArray(r.vao);
+      gl.uniform4fv(gl.getUniformLocation(glass,'form'),r.form);
+      gl.uniform3fv(gl.getUniformLocation(glass,'tilt'),r.tilt);
+      gl.uniform1f(gl.getUniformLocation(glass,'mirror'),side);
+      gl.drawElements(gl.TRIANGLES,r.count,gl.UNSIGNED_INT,0);
+    }
+    gl.activeTexture(side>0?gl.TEXTURE2:gl.TEXTURE3);
+    gl.generateMipmap(tex);
+  }
+  gl.bindVertexArray(null);
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  use(water,t);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize',resize);
+resize();
+frame(0);
+</script>
+</html>

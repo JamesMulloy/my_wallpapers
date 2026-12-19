@@ -1,0 +1,311 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Spall</title>
+<style>*{margin:0;background:#030411}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas></canvas>
+<script>
+"use strict";
+const canvas=document.querySelector("canvas"),gl=canvas.getContext("webgl2",{alpha:true,antialias:true});
+const common=`#version 300 es
+precision highp float;
+uniform float time;
+uniform vec2 res;
+uniform highp int stage;
+float bell(float x){return exp(-x*x);}
+float sq(float x){return x*x;}
+`;
+const vert=common+`
+layout(location=0) in vec3 a;
+layout(location=1) in vec3 cut;
+layout(location=2) in vec4 motion;
+layout(location=3) in vec4 pivot;
+out vec3 P,N;
+out vec3 uv;
+out vec2 edge;
+out float phase;
+mat2 rot(float f){float c=cos(f),s=sin(f);return mat2(c,s,-s,c);}
+// A cast wave with two broad crests and an asymmetric, rolled-over rim.
+vec3 surface(vec3 p){
+ float x=p.x,v=p.y/320.,s=x*.001;
+ float t=.24*time;
+ float swell=sin(5.55*s-3.43+.17*sin(t))+sin(2.25*s+.4-t)*.36;
+ float h=144.+184.*bell((x-1030.)/570.)+142.*bell((x-2970.)/535.)+32.*sin(5.8*s+t*.4);
+ float y=186.*cos((s-1.04)*3.24+.08*sin(t)) - 74.+30.*swell;
+ y+=h*v+38.*sin(v*2.35+4.72*s+.2*cos(t)) + 19.*sin(8.1*s-2.3*v+.35*sin(t));
+ float turn=sin(s*3.9-1.7+.14*cos(t));
+ float lateral=107.*v*turn+49.*sin(2.56*v+3.*s+t*.27);
+ float f=v+.39*sin(3.9*s+.32*sin(t))+.13*sin(s*7.5-v);
+ float roll=sin(f*2.32+2.41*s+.28*sin(t));
+ float z=101.*sin(3.25*s+.48)+93.*v*turn+79.*roll+
+    37.*sin(f*4.1-2.4*s+.12*sin(t))+13.*sin(6.1*v+5.35*s+.19*cos(t))+
+    4.*sin(11.*f-3.*s)+1.8*sin(16.*f+7.3*s);
+ float r=length((p.xy-vec2(1040.,24.))*vec2(.76,1.));
+ z+=35.*sin(.032*r-.38*time)*bell(r/390.);
+ vec3 thick=vec3(22.*cos(3.3*s+.3*t)+9.*v, -22.+8.*turn+9.*v, -61.+9.*roll);
+ return vec3(x-1920.+lateral,y,z)+p.z*thick;
+}
+void main(){
+ if(stage==0 || stage==3){gl_Position=vec4(a.xy,0,1);return;}
+ float t=time*.235;
+ float opening=.93+.20*sin(t+.32)+.055*sin(2.*t+motion.w);
+ float rock=.78+.32*sin(t*.87+motion.w);
+ vec3 p=surface(a);
+ vec3 dx=surface(a+vec3(.55,0,0))-p,dy=surface(a+vec3(0,.55,0))-p;
+ vec3 n=cross(dx,dy);
+ if(stage==1 && cut.z>.5){
+   vec3 dz=surface(a+vec3(0,0,1))-p;
+   n=cross(dx*cut.x+dy*cut.y,dz);
+ }
+ n=normalize(n);
+ vec3 c=surface(vec3(pivot.xy,0));
+ p-=c;
+ mat2 R=rot(motion.z*rock),X=rot(pivot.z*rock),Y=rot(pivot.w*rock);
+ p.xz=X*p.xz;n.xz=X*n.xz;p.yz=Y*p.yz;n.yz=Y*n.yz;
+ p.xy=R*p.xy;n.xy=R*n.xy;
+ p+=c+vec3(motion.xy*opening,36.*sin(motion.w)*length(motion.xy)/46.);
+ P=p;N=n;uv=a;edge=vec2(cut.z,a.z);phase=motion.w;
+ gl_Position=vec4(p.x/1920.,p.y/630.,-p.z/1400.,1);
+}`;
+const frag=common+`
+uniform sampler2D image;
+in vec3 P,N;
+in vec3 uv;
+in vec2 edge;
+in float phase;
+out vec4 color;
+float hash(vec2 p){
+ vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+float band(float h,float width,float soft){
+ float w=max(soft,fwidth(h)*.58);
+ return 1.-smoothstep(width,width+w,abs(h));
+}
+vec3 spectral(float hue){
+ vec3 c=.5+.5*cos(6.2831853*(hue+vec3(0.,-.33333,.33333)));
+ return .014+.986*c*c*c;
+}
+vec3 dark(vec2 p){
+ vec2 d=p-vec2(-.906,.142);
+ vec3 c=vec3(.006,.008,.025);
+ c+=vec3(.113,.023,.138)*bell(length(d*vec2(1.29,2.54)));
+ c+=vec3(.012,.068,.173)*bell(length((p-vec2(.95,.06))*vec2(1.65,2.55)));
+ c+=vec3(.049,.017,.104)*bell(length((p-vec2(.04,-.32))*vec2(1.26,4.25)));
+ c+=vec3(.109,.085,.181)*bell(length(d)*4.8);
+ return c;
+}
+// Two reflected studio strips, a broad skylight and a narrow warm kicker.
+vec3 studio(vec3 n,vec3 eye,float hue,float shift){
+ vec3 r=reflect(-eye,n);
+ float a=dot(r,normalize(vec3(.31+.12*sin(time*.21),.94,.36)));
+ float b=dot(r,normalize(vec3(-.82,.39,.37+.096*cos(.23*time))));
+ float c=dot(r,vec3(.12,-.35,.90));
+ vec3 tint=spectral(hue+.13*r.x+.082*r.y);
+ vec3 fill=spectral(hue-.136+.11*r.y);
+ vec3 L=(.075+.44*bell((a-.4)*3.25)+.61*bell((b+.66)*4.1))*tint;
+ L+=fill*(.038+.54*bell((c-.55)*5.4));
+ L+=band(a-.38,.118,.026)*(.086+.7*tint)*(.48+.36*r.z);
+ L+=band(b-.42,.059,.019)*(.072+fill*.74);
+ L+=band(a-.534,.011,.006)*vec3(1.51,1.57,1.66)+band(a-.58,.002,.005)*(.43+.58*tint);
+ L+=band(b+.37,.015,.009)*(.73+.8*fill)+band(b+.307,.003,.004)*(.36+fill*.2);
+ L+=band(c+.47,.057,.02)*(.14+.84*fill);
+ L+=band(c+.56,.008,.013)*vec3(.99,.89,.79);
+ L+=vec3(.26,.38,.64)*bell((a+.62)*7.);
+ return L;
+}
+void main(){
+ vec2 tc=gl_FragCoord.xy/res;
+ vec2 p=(tc-.5)*vec2(3.555556,1.);
+ float grain=(hash(gl_FragCoord.xy)-.5)*.013;
+ if(stage==0){color=vec4(dark(p)+grain,1);return;}
+ vec3 n=normalize(N),eye=normalize(vec3(-P.xy*.000108,1.));
+ if(dot(n,eye)<0.)n=-n;
+ float x=uv.x*.001,v=uv.y/320.,t=time*.22;
+ float F=pow(1.-abs(dot(n,eye)),3.);
+ float hue=.782+.168*cos(2.21*x-2.64)+.14*sin(4.17*x-2.94+.35*sin(t))+
+    .126*v+.051*sin(4.*v+3.1*x+.36*cos(t))+.072*sin(phase);
+ float lip=1.-abs(v);
+ vec3 light=studio(n,eye,hue,0.);
+ vec3 tint=spectral(hue);
+ vec3 c;
+ if(stage==1 && edge.x>.5){
+   float d=edge.y;
+   float sweep=.5+.38*sin(.012*uv.x+.016*uv.y+phase+time*.56);
+   float wedge=.15+.54*sweep;
+   float path=(d-wedge)*1.21+.16*n.y+.086*sin(uv.y*.026+.018*uv.x);
+   vec3 rainbow=spectral(.12+.94*path+.20*sin(phase));
+   float facet=.66+.34*cos(phase+4.*n.y+2.1*n.x);
+   c=dark(p+n.xy*.13)+light*.45;
+   c+=rainbow*(.31+1.37*bell(path*3.5))*facet;
+   c+=tint*(.19+.56*bell((d-.18)*6.));
+   c+=band(path-.19,.008,.018)*(.51+rainbow)+band(path+.26,.047,.017)*(.15+rainbow*.48);
+   c+=band(d-.078,.009,.013)*(.4+.41*tint)+band(1.-d,.018,.027)*(.58+.8*rainbow);
+   c+=band(d,.018,.021)*(1.26+.37*tint);
+   c+=1.27*bell((d-.04)*8.)*bell((sweep-.65)*13.);
+ }else{
+   float u=v+.29*sin(3.65*x+.24*sin(t))+.12*sin(6.35*x+v);
+   float g=u+.13*sin(2.6*u+8.46*x+.2*cos(t));
+   float curve=sin(3.28*g+1.78*x+.16*sin(t));
+   vec3 jewel=spectral(hue+.14*curve);
+   float pool=bell((curve+.48)*2.83);
+   if(stage==1){
+     c=dark(p+n.xy*.23)+.56*light+jewel*(.055+.69*pool);
+     c+=band(curve+.45,.012,.012)*(.22+jewel*.77);
+     c+=tint*bell(lip*5.)*.47;
+   }else{
+     // Behind the air gap the back surface is sampled separately per wavelength.
+     vec2 drift=(n.xy*.73+vec2(.15,-.11))*vec2(115.,115.)/vec2(3840,1080);
+     vec3 through=vec3(texture(image,tc+drift*1.068).r,texture(image,tc+drift).g,texture(image,tc+drift*.924).b);
+     vec3 under=texture(image,tc).rgb;
+     c=through*.51+under*.28+light*.75;
+     c+=jewel*pool*.22+F*(.29+.73*jewel);
+     c+=band(curve-.74,.015,.012)*(.035+tint*.26);
+     c+=band(lip-.036,.002,.002)*(.39+.32*jewel)+band(lip-.09,.003,.003)*tint*.39;
+     c+=bell(lip*16.)*(.09+tint*.48);
+     vec2 q=uv.xy-vec2(1040.,24.);
+     float dist=length(q);
+     float spread=atan(q.y,q.x)+.08*sin(t);
+     float ray=pow(.5+.5*cos(13.*spread+2.1*sin(4.*spread)),11.);
+     c+=spectral(.15+spread*.69+dist*.0019-.13*time)*ray*.63*bell(dist/450.);
+     c+=vec3(.59,.69,1.)*bell(dist/136.);
+   }
+   c+=band(lip,.002,.005)*vec3(1.35,1.44,1.65);
+ }
+ color=vec4(c+grain,1);
+}`;
+const program=gl.createProgram();
+for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]){
+ const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
+ if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+ gl.attachShader(program,shader);
+}
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+// Each seam is cut just once. Its two owners get exactly the same chipped outline.
+let seed=8743;
+const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+const signed=()=>2*random()-1;
+const seams=new Map(),front=[],back=[],sides=[];
+const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
+function line(a,b){
+ const key=a+'|'+b,other=b+'|'+a;
+ if(seams.has(key))return seams.get(key);
+ if(seams.has(other))return seams.get(other).slice().reverse();
+ const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+ const smooth=!dy&&Math.abs(a[1])===320;
+ const pts=[a];
+ function cleave(p,q,size){
+   if(size<37){pts.push(q);return}
+   const m=mix(p,q,.36+.28*random()),shift=smooth?0:signed()*Math.min(18,size*.077);
+   m[0]=Math.max(-370,Math.min(4240,m[0]-dy/len*shift));
+   m[1]=Math.max(-320,Math.min(320,m[1]+dx/len*shift));
+   cleave(p,m,size*.5);cleave(m,q,size*.5);
+ }
+ cleave(a,b,len);
+ seams.set(key,pts);return pts;
+}
+function piece(corners,dx,dy,ang,tilt){
+ const path=[];
+ for(let i=0;i<corners.length;i++)path.push(...line(corners[i],corners[(i+1)%corners.length]).slice(0,-1));
+ const cx=corners.reduce((s,p)=>s+p[0],0)/corners.length,cy=corners.reduce((s,p)=>s+p[1],0)/corners.length;
+ const meta=[dx,dy,ang,random()*6.28,cx,cy,signed()*tilt,signed()*tilt];
+ const vertex=(buf,x,y,d,nx=0,ny=0,side=0)=>buf.push(x,y,d,nx,ny,side,...meta);
+ // Scan the jagged outline into trapezoids. Subdivide both directions to bend the faces.
+ const xs=[...new Set(path.map(p=>p[0]))].sort((a,b)=>a-b);
+ const edges=path.map((a,i)=>{
+   const b=path[(i+1)%path.length],vx=b[0]-a[0],vy=b[1]-a[1],len=Math.hypot(vx,vy);
+   if(len>.001)for(const [p,d] of [[a,0],[a,1],[b,0],[b,0],[a,1],[b,1]])
+     vertex(sides,p[0],p[1],d,vx/len,vy/len,1);
+   return {lo:Math.min(a[0],b[0]),hi:Math.max(a[0],b[0]),y:x=>a[1]+vy*(x-a[0])/vx};
+ });
+ for(let i=1;i<xs.length;i++){
+   let l=xs[i-1],r=xs[i],x=(l+r)/2;
+   const pair=edges.filter(e=>e.lo<x&&x<e.hi).sort((a,b)=>a.y(x)-b.y(x));
+   for(let j=1;j<pair.length;j+=2){
+     const a=pair[j-1],b=pair[j],ll=a.y(l),lr=a.y(r),hl=b.y(l),hr=b.y(r);
+     const rows=Math.max(1,Math.ceil(Math.max(hl-ll,hr-lr)/13));
+     const cols=Math.ceil((r-l)/18);
+     function point(u,v){
+       const y1=ll+(hl-ll)*v,y2=lr+(hr-lr)*v;
+       const x=l+(r-l)*u,y=y1+(y2-y1)*u;
+       vertex(front,x,y,0);vertex(back,x,y,1);
+     }
+     for(let k=0;k<rows;k++)for(let h=0;h<cols;h++){
+       const u=h/cols,w=(h+1)/cols,v=k/rows,z=(k+1)/rows;
+       point(u,v);point(w,v);point(w,z);point(u,v);point(w,z);point(u,z);
+     }
+   }
+ }
+}
+const O=[1040,24],D=[2060,-320],E=[2060,320];
+const outer=[[-350,-320],[357,-320],[812,-320],[982,-320],[1216,-320],[1690,-320],D,[2060,-80],[2060,182],E,[1530,320],[1240,320],[1100,320],[901,320],[570,320],[-350,320],[-350,85],[-350,-60]];
+const crown=outer.map(p=>{
+ const len=Math.hypot(p[0]-O[0],p[1]-O[1]);
+ return mix(O,p,(85+random()*111)/len);
+});
+const core=crown.map(p=>mix(O,p,.15+.29*random()));
+for(let i=0;i<outer.length;i++){
+ const j=(i+1)%outer.length;
+ const a=outer[i],b=outer[j],p=crown[i],q=crown[j];
+ const theta=Math.atan2((a[1]+b[1])/2-O[1],(a[0]+b[0])/2-O[0]);
+ const dx=Math.cos(theta),dy=Math.sin(theta),force=21+random()*41;
+ if([1,4,10,13].includes(i)){
+   const fork=mix(a,b,.31+.32*random()),stem=mix(p,fork,.4);
+   piece([p,a,fork,stem],force*dx-9,force*dy-6,.013*signed(),.13);
+   piece([p,stem,fork,b,q],force*dx+10,force*dy+8,.022*signed(),.18);
+ }else piece([p,a,b,q],force*dx,force*dy,.033*signed(),.16);
+ const scatter=18+random()*102;
+ piece([core[i],p,q,core[j]],dx*scatter+signed()*22,dy*scatter+signed()*24,signed()*.43,.92);
+ if(i%2===0)piece([O,core[i],core[j]],dx*random()*180,dy*random()*150,signed()*.62,.75);
+}
+// The shock exits obliquely. Broad, quieter plates catch the spectral echo.
+const A=outer[7],B=outer[8],L=[2470,-320],M=[3090,-320],R=[4200,-320],
+ T=[4200,320],U=[3560,320],V=[3080,320],W=[2790,320],
+ J=[2820,-62],K=[3140,90],Q=[2650,53],S=[3250,25],H=[4200,-96];
+piece([D,L,J,A],34,-29,-.009,.067);
+piece([A,J,Q,B],42,-1,.013,.065);
+piece([B,Q,W,E],39,18,.008,.07);
+piece([L,M,J],46,-46,.018,.15);
+piece([Q,J,K,V,W],44,40,.011,.11);
+piece([J,M,R,H,S],77,-22,.008,.11);
+piece([J,S,K],89,16,-.037,.46);
+piece([V,K,S,U],80,38,-.031,.21);
+piece([U,S,H,T],86,10,.015,.07);
+const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+const bg=[-1,-1,0,0,0,0,0,0,0,0,0,0,0,0,3,-1,0,0,0,0,0,0,0,0,0,0,0,0,-1,3,0,0,0,0,0,0,0,0,0,0,0,0];
+const n1=(back.length+sides.length)/14,n2=front.length/14;
+const data=new Float32Array(bg.length+back.length+sides.length+front.length);
+let offset=0;
+for(const list of [bg,back,sides,front]){data.set(list,offset);offset+=list.length;list.length=0}
+gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+for(const [i,size,off] of [[0,3,0],[1,3,3],[2,4,6],[3,4,10]]){
+ gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,56,off*4);
+}
+const uni=name=>gl.getUniformLocation(program,name);
+const clock=uni('time'),resolution=uni('res'),stage=uni('stage');
+const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+for(const side of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,side,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+const fixed=new URLSearchParams(location.search).get('t'),start=performance.now();
+function draw(now){
+ const scale=Math.min(3840/innerWidth,1080/innerHeight,Math.max(devicePixelRatio,1600/innerWidth));
+ const w=Math.max(1,Math.round(innerWidth*scale)),h=Math.max(1,Math.round(innerHeight*scale));
+ if(canvas.width!==w||canvas.height!==h||now===start){
+   canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ }
+ gl.uniform1f(clock,fixed===null?(now-start)/1000:Number(fixed));gl.uniform2f(resolution,w,h);
+ gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.disable(gl.DEPTH_TEST);gl.uniform1i(stage,0);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.enable(gl.DEPTH_TEST);gl.uniform1i(stage,1);gl.drawArrays(gl.TRIANGLES,3,n1);
+ gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
+ gl.uniform1i(stage,2);gl.drawArrays(gl.TRIANGLES,3+n1,n2);
+ if(fixed===null)requestAnimationFrame(draw);
+}
+if(fixed!==null)addEventListener('resize',()=>draw(start));
+draw(start);
+</script>
+</html>

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rupert’s Fuse</title>
+<style>html,body,canvas{margin:0;display:block;width:100%;height:100%;overflow:hidden;background:#030408}</style>
+<canvas></canvas>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas');
+const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:false});
+const vertex=`#version 300 es
+out vec2 uv;
+void main(){
+  uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+  gl_Position=vec4(uv*2.-1.,0.,1.);
+}`;
+const header=`#version 300 es
+precision highp float;
+in vec2 uv;
+out vec4 color;
+uniform vec2 size;
+uniform float t;
+float sq(float x){return x*x;}
+float gauss(float x){return exp(-x*x);}
+float sat(float x){return clamp(x,0.,1.);}
+float hash(vec2 p){
+  vec3 p3=fract(p.xyx*vec3(.1031,.1030,.0973));
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+}
+const float tau=6.283185307;
+const float ar=32./9.;
+`;
+const object=`
+const vec3 silver=vec3(.78,.93,1.);
+const vec3 blue=vec3(.045,.125,.83);
+const vec3 ice=vec3(.03,.88,1.);
+const vec3 pink=vec3(1.,.023,.248);
+const vec3 amber=vec3(1.,.375,.015);
+float angle,front,heal,activeWave;
+float spine(float x){
+  // Hermite arcs join at the neck, the low point of the whip and the curl.
+  if(x<.50)return .48+.047*(.50-x)+.022*gauss((x-.150)/.126);
+  if(x<.66)return .48-.102*smoothstep(.50,.66,x);
+  if(x<.86)return .378+.247*smoothstep(.66,.86,x);
+  return .625;
+}
+float radius(float x){
+  float d=x-.202;
+  if(d<0.)return .304*sqrt(max(0.,1.-sq(d/.122)));
+  float w=smoothstep(.2,.51,x);
+  return .304*exp(-37.9*d*d)+(.012-.0095*smoothstep(.49,.89,x))*w;
+}
+// xy holds the local cross section. The last part wraps around the tangent of the tip.
+vec4 section(vec2 p){
+  float x=p.x/ar,y=p.y-spine(x);
+  float r=radius(x),u=x;
+  if(x>.86 || (x>.818 && p.y<.51 && p.y>.33)){
+    vec2 q=p-vec2(.86*ar,.51);
+    float a=clamp(atan(q.x,q.y)+(q.x<0.?tau:0.),0.,3.74);
+    vec2 arc=.115*vec2(sin(a),cos(a));
+    float d=length(q-arc);
+    if((x>.86||d<abs(y)) && (q.x>=0.||q.y<0.)){
+      y=length(q)-.115;
+      if(a>=3.74)y=sign(y+.0000001)*d;
+      u=.86+.019*a;
+      r=.00265-.0014*a/3.74;
+    }
+  }
+  return vec4(y,r,u,0.);
+}
+vec3 fringe(float f){
+  float s=fract(f)*6.;
+  vec3 col=mix(vec3(.028,.03,.155),blue,smoothstep(.02,1.,s));
+  col=mix(col,ice,smoothstep(1.,2.,s));
+  col=mix(col,vec3(.26,.045,.68),smoothstep(2.,3.,s));
+  col=mix(col,pink,smoothstep(3.,4.25,s));
+  col=mix(col,amber,smoothstep(4.25,5.,s));
+  return mix(col,vec3(.028,.03,.155),smoothstep(5.,6.,s));
+}
+float strip(float x,float width,float softness){return 1.-smoothstep(width,width+softness,abs(x));}
+vec3 studio(vec3 d){
+  float top=d.y-.68+.15*d.x,low=d.y+.81-.09*d.x;
+  vec3 c=vec3(.014,.03,.08)*(.55+.45*d.y);
+  c+=silver*(.39*gauss(top*7.)+1.7*strip(top,.017,.021)+.7*gauss((top-.084)*151.))
+           *smoothstep(-.65,.62,-d.x-.54*d.z);
+  c+=vec3(.52,.79,1.)*(.83*strip(low,.03,.018)+.94*gauss((low-.063)*134.))
+           *smoothstep(-.55,.2,d.x+.21);
+  c+=vec3(1.,.42,.22)*gauss((d.y+.60+.20*d.z)*26.)*smoothstep(.31,.8,d.x);
+  c+=silver*(.52*gauss((d.x+.821)*13.)+1.45*gauss((d.x+.87)*85.))*smoothstep(-.43,.09,d.y);
+  c+=vec3(.25,.55,.91)*gauss((d.y+.05)*17.)*smoothstep(.53,1.,-d.z);
+  return c;
+}
+float crackle(vec2 p,out float cell){
+  vec2 st=floor(p),f=fract(p);
+  float first=5.,second=5.;
+  cell=0.;
+  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+    vec2 offset=vec2(float(i),float(j)),id=st+offset;
+    vec2 v=offset+.08+.84*vec2(hash(id),hash(id+18.1))-f;
+    float dist=dot(v,v);
+    if(dist<first){second=first;first=dist;cell=hash(id+54.);}
+    else second=min(second,dist);
+  }
+  return sqrt(second)-sqrt(first);
+}
+void bubble(vec2 p,vec2 center,float r,float tilt,inout float field,inout vec3 col){
+  vec2 u=(p-center)/r;
+  u.y+=tilt*u.x;
+  u.x*=.48;
+  u.y*=1.+.32*u.x;
+  float d=length(u);
+  field+=.135*exp(-.48*d*d)*u.y;
+  if(d>1.32)return;
+  float w=1./(r*size.y);
+  vec3 n=normalize(vec3(u,sqrt(max(0.,1.-d*d))));
+  vec3 spark=studio(reflect(vec3(0,0,-1),n))*1.4;
+  spark+=silver*(gauss((d-.93)/(.038+w))*.85+2.*gauss(length(u-vec2(-.43,.53))*8.));
+  spark+=ice*.36*gauss((d-.75)*20.)+pink*.24*gauss((d-.83)*40.);
+  col=mix(col,vec3(.012,.024,.05)+col*.175+spark,1.-smoothstep(1.-w,1.+w,d));
+}
+vec3 background(vec2 p){
+  vec2 h=p-vec2(.75,.527);
+  vec3 c=vec3(.010,.014,.028)+vec3(.02,.039,.09)*exp(-dot(h,h)*3.3);
+  c+=vec3(.015,.022,.05)*gauss((p.x-2.76)*1.8)*gauss((p.y-.54)*4.);
+  float floorLight=gauss((p.y-.061)*20.);
+  float x=p.x+.015*sin(p.y*84.);
+  vec3 pool=fringe(.3*x+.04*sin(2.*angle)+.08*cos(14.*x));
+  c+=pool*gauss((x-.85)*1.92)*(.101*floorLight+.042*gauss((p.y-.04)*6.));
+  c+=ice*.116*floorLight*gauss(4.*(p.x-front*ar))*activeWave;
+  return c;
+}
+void main(){
+  angle=t*tau/24.;
+  front=.933-.148*min(4.,t-12.5)-.087*max(0.,t-16.5);
+  heal=.01+.985*smoothstep(19.8,24.,t);
+  activeWave=smoothstep(12.45,12.73,t)*(1.-smoothstep(19.2,19.8,t));
+  vec2 p=uv*vec2(ar,1.);
+  vec3 bg=background(p);
+  vec4 coords=section(p);
+  float y=coords.x,r=coords.y,x=coords.z;
+  float px=1./size.y;
+  float dist=abs(y)-r;
+  float edgeWidth=max(px,fwidth(dist));
+  float wave=x-front-.058*sq(y/.305)*smoothstep(.08,.175,x);
+  wave+=r*.0095*(sin(182.*y+78.*x)+.59*cos(371.*y-63.*x));
+  float hit=smoothstep(-.004,.004,wave)*smoothstep(heal-.022,heal+.022,x);
+  float blast=gauss(wave/(.009-.006*smoothstep(.036,.25,r)))*activeWave;
+  float ember=gauss((x-heal)/.027)*smoothstep(19.8,20.2,t)*(1.-smoothstep(23.58,24.,t));
+  if(x<.08||dist>edgeWidth){
+    if(x>=.08&&dist<.052){
+      bg+=ice*blast*gauss(dist*58.)*.7;
+      bg+=amber*ember*gauss(dist*67.)*.35;
+      vec2 dust=p*158.+vec2(2.4*sin(2.*angle),3.2*cos(angle));
+      float seed=hash(floor(dust));
+      bg+=silver*hit*gauss(dist*90.)*step(.91,seed)*gauss(length(fract(dust)-.5)*9.)*1.9;
+    }
+    color=vec4(bg,1.);
+    return;
+  }
+  float v=clamp(y/max(r,.0002),-.9999,.9999);
+  float nz=sqrt(max(.0001,1.-v*v));
+  float eps=.00008;
+  float slope=(radius(x+eps)-radius(x-eps))/(2.*eps*ar);
+  float bend=(spine(x+eps)-spine(x-eps))/(2.*eps*ar);
+  float flow=.008*sin(195.*v+12.*sin(x*15.)+2.*angle)*smoothstep(.19,.49,x);
+  vec3 n=normalize(vec3(-slope-v*bend,v+flow,nz));
+  if(x>.86)n=vec3(v*sin((x-.86)/.019),v*cos((x-.86)/.019),nz);
+  float fresnel=.044+.956*pow(1.-n.z,4.);
+  float dx=(x-.21)/.149;
+  float core=length(vec2(min(0.,dx),v));
+  vec2 axes=vec2(dx*.86,v);
+  float theta=atan(axes.y,axes.x);
+  float ringing=max(0.,t-16.46);
+  float pulse=sin(8.4*ringing-19.*length(vec2(dx-.86,v*.57)))*smoothstep(0.,.32,ringing)*exp(-.63*ringing)*(1.-smoothstep(21.,23.8,t));
+  float retard=2.2*nz*sqrt(r/.304)+.070*sin(3.*angle+6.*x+v*4.)+.32*pulse;
+  retard+=.14*sin(10.*x-1.4*v+angle)*nz+.038*sin(v*12.+2.*angle);
+  float axis=theta+.52*sin(4.*x+v*1.98)+.16*dx+.09*pulse;
+  float extinction=sq(sin(2.*axis-angle));
+  float neutral=1.-.96*gauss((core-.76)*32.);
+  vec3 band=fringe(retard)*neutral;
+  vec3 col=band*(.07+1.05*extinction)*(.38+.62*nz);
+  col+=vec3(.016,.035,.085)*nz;
+  col+=fringe(retard*1.7+.29)*.38*gauss((core-.88)*17.);
+  col*=1.-.84*gauss((core-.968)*52.);
+  vec3 incoming=vec3(0.,0.,-1.);
+  vec3 refl=reflect(incoming,n);
+  vec3 back=vec3(n.xy,-n.z);
+  vec3 refraction;
+  for(int i=0;i<3;i++){
+    float ior=1.49+float(i)*.035;
+    vec3 dir=refract(incoming,n,1./ior);
+    vec3 exitN=normalize(back+dir*.51);
+    vec3 outside=refract(dir,-exitN,ior);
+    refraction[i]=studio(outside)[i]+.72*studio(reflect(dir,exitN))[i];
+  }
+  col+=refraction*(.26+.35*abs(v));
+  col+=studio(refl)*(.35+.83*fresnel);
+  col+=silver*(.32+.34*refl.y)*gauss((1.-abs(v))/.022);
+  col+=ice*.53*gauss((dist+1.22*px)/(1.35*px));
+  if(x<.385){
+    float field=0.;
+    bubble(p,vec2(.62,.546),.031,.12,field,col);
+    bubble(p,vec2(.775,.514),.013,.04,field,col);
+    bubble(p,vec2(.851,.530),.005,-.04,field,col);
+    bubble(p,vec2(.911,.489),.021,-.08,field,col);
+    bubble(p,vec2(1.047,.50),.008,-.06,field,col);
+    bubble(p,vec2(.547,.473),.007,.15,field,col);
+    col+=field*band;
+  }
+  float neck=smoothstep(.31,.57,x);
+  col+=neck*fringe(.43+x*3.8+angle/tau+.33*v)*(.43+.33*cos(34.*v+.47*sin(x*40.+3.*angle)));
+  col+=neck*silver*gauss((v-.3)*14.)*.58;
+  if(hit>.001){
+    float cell;
+    float gap=crackle(p*(57.+34.*neck)+.19*sin(p.yx*94.),cell);
+    float glint=pow(max(0.,sin(t*2.8+cell*44.)),9.);
+    vec3 shards=mix(ice,vec3(.55,.26,1.),cell)*(.064+glint*.56);
+    shards+=silver*(.38+glint)*gauss(gap*22.);
+    shards+=ice*gauss((wave-.021-.009*cell)*120.)*(.18+glint);
+    col=mix(col,col*.56+shards,hit*(.8+.2*neck));
+  }
+  col+=blast*(silver*1.12+ice*.52);
+  col+=ember*(vec3(.84,.135,.058)+.72*amber*gauss(v*3.));
+  col+=vec3(.21,.021,.255)*gauss((x-heal+.043)*17.)*smoothstep(19.9,20.5,t)*(1.-smoothstep(23.2,24.,t));
+  float alpha=1.-smoothstep(-.5*edgeWidth,.5*edgeWidth,dist);
+  color=vec4(mix(bg,col,alpha),1.);
+}`;
+const finish=`
+uniform sampler2D scene;
+void main(){
+  vec3 c=textureLod(scene,uv,0.).rgb;
+  float offset=log2(size.y/1080.);
+  c+=.18*textureLod(scene,uv,2.7+offset).rgb+.149*textureLod(scene,uv,4.9+offset).rgb+.115*textureLod(scene,uv,7.4+offset).rgb;
+  c*=.95;
+  c=mix(c,1.-.29*exp(-(c-.71)/.29),step(vec3(.71),c));
+  c+=(hash(gl_FragCoord.xy)-hash(gl_FragCoord.yx+53.))*.006;
+  color=vec4(c,1.);
+}`;
+function program(source){
+  const p=gl.createProgram();
+  for(const [kind,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,header+source]]){
+    const shader=gl.createShader(kind);
+    gl.shaderSource(shader,src);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(p,shader);
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  const time=gl.getUniformLocation(p,'t'),size=gl.getUniformLocation(p,'size');
+  return t=>{
+    gl.useProgram(p);
+    gl.uniform2f(size,canvas.width,canvas.height);
+    gl.uniform1f(time,t);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  };
+}
+const paint=program(object),post=program(finish);
+const fb=gl.createFramebuffer(),tex=gl.createTexture(),target=gl.TEXTURE_2D;
+gl.bindTexture(target,tex);
+gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+for(const wrap of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(target,wrap,gl.CLAMP_TO_EDGE);
+gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,target,tex,0);
+function resize(){
+  const ratio=Math.min(devicePixelRatio,5120/innerWidth,1600/innerHeight);
+  canvas.width=Math.max(1,Math.round(innerWidth*ratio));
+  canvas.height=Math.max(1,Math.round(innerHeight*ratio));
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.texImage2D(target,0,gl.RGBA8,canvas.width,canvas.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+}
+function draw(t){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  paint(t);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.generateMipmap(target);
+  post(t);
+}
+addEventListener('resize',resize);
+resize();
+const start=performance.now();
+function frame(now){
+  draw(((now-start)*.001+1.6)%24);
+  requestAnimationFrame(frame);
+}
+frame(start);
+</script>
+</html>
+

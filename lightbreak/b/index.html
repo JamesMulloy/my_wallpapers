@@ -1,0 +1,274 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glass Virga</title>
+<style>*{margin:0}html,body{height:100%;overflow:hidden;background:#122133}canvas{display:block;width:100%;height:100%}</style>
+</head>
+<body>
+<canvas id="view" width="3840" height="1080"></canvas>
+<script>
+'use strict';
+const W=3840,H=1080,PI=Math.PI,{sin,cos,exp,pow,floor,abs,max,min,sqrt}=Math;
+const frame=document.querySelector('canvas').getContext('2d',{alpha:false});
+function layer(w=W,h=H){const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
+let seed=997;
+function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+const r=(a,b)=>a+(b-a)*random(),pick=a=>a[floor(random()*a.length)],sat=x=>min(1,max(x,0)),mix=(a,b,u)=>a+(b-a)*u;
+function smooth(x){x=sat(x);return x*x*(3-2*x)}
+const table=Float32Array.from({length:65536},()=>random());
+function n(x,y){
+ const i=floor(x),j=floor(y),u=smooth(x-i),v=smooth(y-j),a=(j&255)<<8,b=((j+1)&255)<<8;
+ return mix(mix(table[a+(i&255)],table[a+((i+1)&255)],u),mix(table[b+(i&255)],table[b+((i+1)&255)],u),v)
+}
+function noise(x,y,k=7){
+ let f=0,a=.515;
+ for(let i=0;i<k;i++){f+=a*(n(x,y)-.5);let u=x*1.7+y*1.2;y=y*1.7-x*1.2;x=u;a*=.51}return f
+}
+function gradient(c,x,y,X,Y,stops){const g=c.createLinearGradient(x,y,X,Y);stops.forEach(([p,v])=>g.addColorStop(p,v));return g}
+function glow(c,x,y,rx,ry,color,a=1){
+ c.save();c.translate(x,y);c.scale(rx,ry);c.globalAlpha*=a;
+ const g=c.createRadialGradient(0,0,0,0,0,1);
+ g.addColorStop(0,color);g.addColorStop(.25,color+'9f');g.addColorStop(1,color+'00');
+ c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
+}
+function path(c,points){c.beginPath();c.moveTo(...points[0]);for(let i=1;i<points.length;i++)c.lineTo(...points[i])}
+function poly(c,points,color,a=1){path(c,points);c.closePath();c.fillStyle=color;c.globalAlpha=a;c.fill();c.globalAlpha=1}
+function line(c,p,q,color,a=1,w=1){path(c,[p,q]);c.strokeStyle=color;c.globalAlpha=a;c.lineWidth=w;c.stroke();c.globalAlpha=1}
+function curve(list,x){for(let i=1;i<list.length;i++){let [a,b]=list[i-1],[u,v]=list[i];if(x<=u)return mix(b,v,sat((x-a)/(u-a)))}return list.at(-1)[1]}
+const world=layer(),crystal=layer(),sun=3350,sy=660;
+const under=x=>204+52*cos(x*.00335-.6)+34*sin(x*.005)+49*(n(x/340,6)-.5);
+function sky(){
+ const c=layer(W/2,475),im=c.createImageData(W/2,475),d=im.data;
+ let j=0;
+ for(let y=0;y<950;y+=2)for(let x=0;x<W;x+=2){
+   let dist=abs(x-sun),u=y/840,heat=exp(-dist/960),dx=x-sun,dy=y-sy;
+   let f=noise(x/450,y/132,6),v=noise(x/570+f*.65,y/244+f*.5,8);
+   let h=smooth(.84*u+.15+v*.19);
+   let rim=exp(-abs(y-790)/108),scat=exp(-sqrt(dx*dx*.42+dy*dy)/237),haze=smooth((y-440)/380+v*.45);
+   let red=10+54*h+99*haze+128*heat*h+65*rim+117*scat;
+   let green=53+103*h+14*haze+48*heat*h+21*rim+48*scat;
+   let blue=82+114*h-45*haze-39*heat*h-14*rim+-31*scat;
+   // Long trails of precipitation under the shelf.
+   let streak=n((x+.31*y)/27,y/430)*.55+n((x+.31*y)/6,y/410)*.2;
+   let rain=sat(.45+noise((x+.3*y)/437,4.4,5)*1.9)*(1-smooth((y-340)/484))*(.7+streak);
+   red=mix(red,60,rain*.65);green=mix(green,96,rain*.65);blue=mix(blue,134,rain*.65);
+   const cirrus=smooth((noise(x/490+4,y/43+v*.61,6)+.23*u-.26)*6)*smooth((y-270)/390);
+   red+=cirrus*72;green+=cirrus*39;blue+=cirrus*19;
+   // The lower edge of the shelf catches reflected sunlight.
+   const edge=under(x)+301*v+82*f-y;
+   const cloud=smooth((edge+32)/62),light=sat(.28+v*.64+f*.56+heat*.18);
+   const bounce=exp(-abs(edge-7)/52)*(.36+light+heat*.46);
+   const m=smooth((y+136)/445)*light;
+   red=mix(red,6+62*m+87*bounce+heat*30,cloud);
+   green=mix(green,16+84*m+60*bounce+heat*21,cloud);
+   blue=mix(blue,32+118*m+46*bounce+heat*15,cloud);
+   const g=(random()-.5)*3.5;
+   d[j++]=red+g;d[j++]=green+g;d[j++]=blue+g;d[j++]=255
+ }
+ c.putImageData(im,0,0);world.drawImage(c.canvas,0,0,W,950);
+ world.globalCompositeOperation='lighter';
+ glow(world,sun,sy,579,300,'#ff8128',.29);glow(world,sun,sy,197,153,'#ff993c',.68);
+ glow(world,sun,sy,1000,23,'#ff7f5d',.092);
+ world.globalCompositeOperation='source-over';
+ world.fillStyle='#ffffe8';world.beginPath();world.arc(sun,sy,46,0,PI*2);world.fill();
+}
+sky();
+const glints=[],fall=[],planes=[];
+const families=[
+ [[310,210],[505,305],[560,390],[678,345],[718,473],[813,390],[984,590],[1054,453],[1128,582],[1186,790],[1230,620],[1250,523],[1335,675],[1380,483],[1445,500],[1540,315],[1620,414],[1750,277],[1810,220]],
+ [[2180,243],[2340,332],[2450,317],[2545,463],[2655,405],[2710,530],[2770,466],[2860,677],[2920,508],[2970,561],[3040,363],[3100,420],[3210,278],[3270,207]]
+];
+const skies=['#00568f','#10225c','#123c68','#03294c','#081934','#1e2f67','#215883','#0a3055'];
+function storm(profile,index){
+ const c=crystal,start=profile[0][0],end=profile.at(-1)[0];
+ const slant=index?-.34:-.24;
+ c.save();c.transform(1,0,slant,1,-200*slant,0);
+ function spectrum(x){
+  let k=(x-start)/(end-start);
+  return index?
+   (k<.3?['#6f70ff','#53edff','#c4ffff']:k<.61?['#2358ff','#00eaff','#77ffde']:k<.79?['#6641ff','#ff519d','#ffba81']:['#ec5349','#ffbc51','#fff7bd']):
+   (k<.27?['#0060db','#12daff','#77ffde']:k<.55?['#2423cc','#157aff','#13faff']:k<.635?['#151bff','#00dcff','#a4fff5']:k<.72?['#7731ff','#ff357e','#ffa562']:k<.82?['#f24493','#ff7252','#fff193']:['#2d6eff','#0fdfff','#ffe28e']);
+ }
+ c.globalCompositeOperation='lighter';
+ for(let i=0;i<1200;i++){
+  let x=r(start,end),y=curve(profile,x), [a,b,h]=spectrum(x),l=r(0,200),w=random()**6*19+.6;
+  line(c,[x,150],[x,y+l],gradient(c,x,150,x,y+l,[[0,a+'00'],[.53,b],[1,h+'00']]),r(.01,.115),w)
+ }
+ c.globalCompositeOperation='source-over';
+ for(let pass=0;pass<2;pass++){
+ for(let x=start;x<end;){
+  const w=pass?r(18,102):r(7,42),X=x+w;
+  const peak=curve(profile,x+w*.48)-(pass?0:50)+r(-53,43);
+  const y=max(200,peak+r(-102,3)),Y=max(210,peak+r(-80,27)),p=r(.08,.95);
+  const tip=[x+w*p,max(y,Y,peak+r(2,56))],a=[x,y],b=[X,Y],j=[x+w*r(.1,.9),mix(171,peak,r(.37,.9))];
+  const [violet,tint,light]=spectrum(x+r(-94,94)),dark=pick(skies);
+  const base=gradient(c,x,128,X,tip[1],[[0,'#09182c'],[.41,dark],[.84,pick([violet,dark,tint])],[1,light]]);
+  const shape=[[x,72],[X,72],b,tip,a];
+  c.save();path(c,shape);c.closePath();c.clip();
+  c.fillStyle=base;c.globalAlpha=r(.59,.95);c.fillRect(x,70,w,800);c.globalAlpha=1;
+  // Mirror planes alternate between the dark cloud and its bright opposite horizon.
+  poly(c,[[x,70],a,j],pick([dark,'#060d24',tint]),r(.25,.91));
+  poly(c,[[X,70],b,j],pick([dark,'#081425',light]),r(.14,.84));
+  poly(c,[a,j,tip],pick([violet,dark,'#031630',light]),r(.31,.89));
+  poly(c,[tip,j,b],gradient(c,x,y,X,Y,[[0,dark],[.8,tint],[1,light]]),r(.53,1));
+  const hy=peak*.63+r(-106,60),sz=r(22,130),v=r(-84,38);
+  poly(c,[[x,hy],[X,hy+v],[X,hy+v+sz*.25],[x,hy+sz]],gradient(c,x,hy,x,hy+sz,[[0,light],[.35,tint],[1,dark]]),r(.12,.58));
+  let xf=x+w*r(.15,.8);
+  poly(c,[[xf,100],[xf+w*.14,100],j],light,r(.04,.31));
+  c.globalCompositeOperation='lighter';
+  for(let k=0;k<13;k++){
+    let t=r(x,X);line(c,[t,r(70,peak)],[t,tip[1]],pick([tint,violet,light]),r(.018,.28),r(.3,1.5))
+  }
+  line(c,j,b,light,r(.36,1),r(.45,1.9));line(c,a,j,tint,r(.14,.77),.8);
+  line(c,[X-1,140],b,tint,.63,3);line(c,[x+1,80],a,light,r(.32,.88),1.4);
+  c.restore();
+  c.globalCompositeOperation='lighter';
+  for(const face of [a,b]){
+   line(c,face,tip,tint,.25,6);line(c,face,tip,light,.85,1.5);
+   line(c,[face[0],face[1]+3],[tip[0],tip[1]+3],violet,.73,1.3)
+  }
+  if(pass&&peak>350){
+    glow(c,...tip,w*1.3,39,tint,.37);
+    const warp=([u,v])=>[u+slant*(v-200),v];
+    planes.push([[warp(j),warp(a),warp(tip),warp(b)],warp(tip),tint,light,slant]);
+    glints.push([tip[0]+slant*(tip[1]-200),tip[1],light,r(0,7),r(.35,1)]);
+  }
+  c.globalCompositeOperation='source-over';
+  x=X-r(0,2)
+ }
+ }
+ for(let i=0;i<380;i++){
+  let x=r(start,end),y=curve(profile,x)+r(-48,108),[v,t,h]=spectrum(x),l=r(4,85);
+  if(y<292)continue;
+  c.globalCompositeOperation='lighter';
+  line(c,[x,y-l],[x,y],pick([h,t]),r(.035,.39),r(.35,1.65));
+  if(random()<.4)fall.push([x+slant*(y-200),y,slant,h,r(0,1),r(9,54)]);
+ }
+ c.restore()
+}
+families.forEach(storm);
+const c=crystal;
+c.globalCompositeOperation='destination-in';
+const mask=layer(W,H),pix=mask.createImageData(W,540);
+for(let x=0;x<W;x++){
+ const h=under(x);
+ for(let y=0;y<540;y++){
+  const t=(y-h+38)/254;
+  pix.data[(y*W+x)*4+3]=255*(t<=-.37?0:t>=1.37?1:smooth(t+noise(x/248,y/94,6)*1.02));
+ }
+}
+mask.putImageData(pix,0,0);mask.fillStyle="#fff";mask.fillRect(0,540,W,H-540);c.drawImage(mask.canvas,0,0);c.globalCompositeOperation='source-over';
+world.drawImage(c.canvas,0,0);
+function mountains(){
+ const c=world;
+ const shapes=[
+ [[0,609],[160,667],[385,562],[608,707],[820,639],[957,767],[1235,813],[1584,668],[1743,695],[2045,614],[2256,646],[2362,735],[2565,663],[2707,782],[2925,693],[3106,803],[3390,761],[3550,718],[3717,648],[3840,658]],
+ [[0,656],[367,725],[615,770],[710,717],[970,827],[1354,845],[1557,771],[1756,798],[2124,661],[2235,728],[2422,750],[2690,823],[2821,782],[3020,839],[3206,808],[3295,834],[3535,777],[3790,693],[3840,733]],
+ [[0,714],[278,787],[436,752],[726,841],[905,819],[1174,891],[1520,858],[1662,792],[1802,850],[1946,774],[2089,791],[2400,868],[2566,796],[2867,898],[3022,865],[3336,894],[3694,808],[3840,762]],
+ [[0,773],[205,816],[554,873],[653,846],[1034,938],[1624,920],[1767,881],[1968,807],[2212,873],[2440,884],[2611,936],[3110,944],[3454,910],[3666,842],[3840,832]]
+ ];
+ for(let k=0;k<4;k++){
+  let ridge=[];
+  for(let x=0;x<=W;x++){
+    let h=curve(shapes[k],x),f=noise(x/126,18+k*15,8)*(120-k*18)+noise(x/19,k+4,5)*13;
+    ridge.push([x,min(947,h+f)])
+  }
+  const color=['#577592','#345479','#183454','#0b1a30'][k],warm=['#e19279','#b25d5d','#743d53','#392439'][k];
+  const fill=gradient(c,0,0,W,0,[[0,color],[.48,color],[.72,color],[.875,warm],[1,color]]);
+  const shape=[...ridge,[W,955],[0,955]];
+  poly(c,shape,fill,[.67,.78,.89,1][k]);
+  c.save();c.clip();
+  for(let i=0;i<930;i++){
+    let x=floor(r(1,W-22)),y=ridge[x][1],w=floor(r(2,20)),l=r(9,101),dir=(x>sun?-1:1)*(.63+n(x/64,k));
+    poly(c,[[x,y-1],ridge[x+w],[x-l*dir*.72+w,y+l*.9],[x-l*dir,y+l]],pick(['#ffdcab','#142441','#a9d8ed']),random()**2*.037)
+  }
+  c.fillStyle=gradient(c,0,692+k*57,0,950,[[0,'#8db8ce00'],[1,'#b4d9ed69']]);c.fillRect(0,508,W,450);
+  c.restore()
+ }
+ c.globalCompositeOperation='lighter';
+ glow(c,sun,sy,894,455,'#ff6024',.25);glow(c,sun,sy,299,203,'#ffb14a',.27);
+ c.globalCompositeOperation='source-over';
+ // Fragmented horizontal reflections in the fjord.
+ const band=layer(W,135);band.translate(0,135);band.scale(1,-1);band.drawImage(c.canvas,0,0,W,950,0,0,W,135);
+ c.fillStyle='#163552';c.fillRect(0,945,W,135);
+ for(let i=0;i<135;i++){
+   const y=(i/135)**.67,dx=(n(i/2.6,7)-.5)*140*y;
+   c.globalAlpha=.73-.29*y;
+   c.drawImage(band.canvas,0,floor(y*134),W,1,dx,i+945,W,1)
+ }
+ c.globalAlpha=1;
+ for(let i=0;i<4500;i++){
+   let x=r(0,W),y=r(947,1080);
+   line(c,[x,y],[x+r(1,64),y],pick(['#fadcc8','#02223c','#02172f']),r(.02,.2),r(.4,1.6))
+ }
+ for(let i=0;i<360;i++){
+    let x=sun+(random()-random())*213,y=r(946,1080);
+    line(c,[x,y],[x+r(1,32),y],'#ffebbd',random()**2*.85,1)
+ }
+ for(let points of [[[0,854],[210,888],[322,936],[450,932],[642,979],[861,997],[970,1021],[0,1021]],[[1370,976],[1570,935],[1860,895],[2012,906],[2345,981]],[[2940,989],[3313,945],[3600,928],[3840,868],[3840,991]]]){
+  let shape=[];
+  for(let i=1;i<points.length;i++){
+    let [x,y]=points[i-1],[X,Y]=points[i];
+    for(;x<X;x++){
+     let a=curve(points,x)+noise(x/81,51,7)*46;
+     shape.push([x,a-r(0,1)*r(0,13)])
+    }
+  }
+  poly(c,[...shape,points.at(-1)],'#081525')
+ }
+ c.fillStyle=gradient(c,0,916,0,H,[[0,'#060f2000'],[1,'#030d1a8a']]);c.fillRect(0,916,W,164)
+}
+mountains();
+const sparks=Array.from({length:460},()=>{
+ const [x,y,h]=pick(glints);
+ return [x+r(-116,116),r(1024,1079),h,r(0,6.28),r(.5,1.8),r(3,37)]
+});
+const still=new URLSearchParams(location.search).get('t');
+const start=performance.now();
+function draw(t){
+ let c=frame;
+ c.drawImage(world.canvas,0,0);c.globalCompositeOperation='lighter';
+ // A slow sweep of illumination descends the planes, then breaks into rain.
+ for(let [shape,[x,y],tint,light,slant] of planes){
+   const phase=(t*.113-x*.00119+8+.068*sin(x*.03))%1;
+   const k=.52*sin(phase*PI)**2;
+   const top=shape[0][1]+phase*(y-shape[0][1]);
+   const g=gradient(c,x,top-138,x+48,top+87,[[0,tint+'00'],[.54,tint],[.6,light],[.619,tint+'60'],[1,light+'00']]);
+   poly(c,shape,g,k);
+   line(c,[x+(top-y)*slant,top],[x,y],tint,k*.7,1);
+ }
+ for(let [x,y,h,f,s,l] of sparks){
+   const u=t*s+f,dx=sin(u)*6;
+   line(c,[x+dx,y],[x+dx+l,y],h,.43*(.5+.5*cos(u))**6,1.3)
+ }
+ for(let [x,y,s,h,f,l] of fall){
+   let p=(t*(.069+l*.0007)+f)%1,d=209*p-57;
+   line(c,[x+d*s,y+d],[x+(d+l)*s,y+d+l],h,.45*sin(p*PI)**2,1.15)
+ }
+ for(let [x,y,h,p,scale] of glints){
+   let u=(t*.52-x*.006+sin(t*.39)*.48);
+   let a=(.5+.5*cos(u))**8;
+   let b=pow(.5+.5*sin(p+t*1.3),18);
+   let k=min(1,scale*(a*.82+.75*b));
+   if(k<.025)continue;
+   glow(c,x,y,74,67,h,k*.49);
+   glow(c,x,y,164*k+10,2.6,'#fff5ea',k*.9);
+   glow(c,x,y,3,39*k+5,'#fafbff',k);
+   glow(c,x,y,10,9,'#fff9da',k);
+   let s=x>1920?-.34:-.24;
+   line(c,[x-s*211,y-211],[x,y],gradient(c,x,y-211,x,y,[[0,h+'00'],[1,h]]),min(1,k),1.45);
+   glow(c,x-34,984,125,52,h,k*.1)
+ }
+ c.globalCompositeOperation='source-over';
+}
+if(still!==null)draw(Number(still)||0);
+else{
+ let prev=-Infinity;
+ function animate(ms){if(ms-prev>1000/31){draw((ms-start)/1000);prev=ms}requestAnimationFrame(animate)}
+ draw(0);requestAnimationFrame(animate)
+}
+</script>
+</body>
+</html>

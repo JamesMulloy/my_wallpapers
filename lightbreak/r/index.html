@@ -1,0 +1,420 @@
+﻿<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrested Tide</title>
+<style>*{margin:0}html,body,canvas{display:block;width:100%;height:100%;overflow:hidden;background:#080817}</style>
+</head><body><canvas></canvas>
+<script>
+'use strict'
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl2',{alpha:false, antialias:false, depth:false, stencil:false, powerPreference:'high-performance'});
+const still = new URLSearchParams(location.search).get('t');
+const half = !!gl.getExtension('EXT_color_buffer_float');
+const vertex = `#version 300 es
+out vec2 uv;
+void main() {
+  vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+  gl_Position=vec4(2.*p-1.,0.,1.);
+  uv=p;
+}`
+function program(source){
+  const p=gl.createProgram();
+  for (const [kind,code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,source]]) {
+    const s=gl.createShader(kind);
+    gl.shaderSource(s,code);
+    gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p,s)
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  return p
+}
+const common = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+in vec2 uv;
+uniform vec2 res;
+uniform float t;
+float sat(float v){return clamp(v,0.,1.);}
+float sq(float v){return v*v;}
+float hash(vec2 p){
+  vec3 p3 = fract(p.xyx * vec3(.1031, .1030, .0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float noise(vec2 p) {
+  vec2 i=floor(p),s=fract(p);
+  s=s*s*(3.-2.*s);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),s.x),mix(hash(i+vec2(0,1)),hash(i+1.),s.x),s.y);
+}
+mat2 rot(float a) {
+  float c=cos(a),s=sin(a);
+  return mat2(c,s,-s,c);
+}
+vec2 scene(){return (uv-.5)*vec2(res.x/res.y,1.)+vec2(1.77777778,.5);}
+`
+// Directional cuts partition the volume, with a different wedge opening at each break.
+const R = [[.97,-.38,.24,.25,.017],
+  [[.39,.83,-.38,-.136,.011],
+    [[.23,-.84,.42,.26,.005],null,null], null],
+  [[.91,.35,-.233,.796,.056],
+    [[.32,.71,.39,.33,.026],
+      [[.73,-.57,.43,.646,.021],null,null],
+      [[.63,-.47,-.32,.115,.017],null,null]],
+    [[.9,-.37,.16,1.238,.024],
+      [[.68,.32,-.22,1.116,.008],null,null],
+      [[.84,.28,-.12,1.422,.016],null,null]]]]
+const L = [[.7,.61,-.24,.39,.036],
+  [[.7,-.5,.31,.51,.013],null,null],
+  [[.85,-.27,.25,1.202,.024],
+    [[.40,-.87,.26,.04,.007], null,
+     [[.85,.68,-.29,.974,.012],null,null]],
+    [[.84,.24,-.31,1.644,.022],null,null]]]
+function partition(tree){
+ if(!tree) return '';
+ const [[a,b,c,d,w],n,p]=tree;
+ return `if(!slice(vec4(${[a,b,c,d]}),${w},pt,stepDown)){
+  ${partition(n)}
+ }else{
+  ${partition(p)}
+ }`
+}
+const bake = program(common+`
+layout(location=0) out vec4 front;
+layout(location=1) out vec4 red;
+layout(location=2) out vec4 blue;
+layout(location=3) out vec4 green;
+vec4 walls[6];
+int count;
+bool big, small;
+float stretch;
+mat2 basis;
+float clearance;
+vec3 wallN;
+float chip;
+bool slice(vec4 plane, float w,vec3 p, inout float stepDown){
+  plane/=length(plane.xyz);
+  float d=dot(p,plane.xyz)-plane.w;
+  float dz=plane.z;
+  if(abs(d)<w){
+    stepDown=max(stepDown,(d+sign(dz)*w)/dz+.00006);
+  }
+  plane*=d>0.?1.:-1.;
+  plane.w+=w;
+  walls[count++]=plane;
+  if(abs(d)-w<clearance){
+    clearance=abs(d)-w;
+    wallN=-plane.xyz;
+    chip=w;
+  }
+  return d>0.;
+}
+float cleave(vec3 pt){
+  clearance=10.;
+  float stepDown=0.;
+  count=0;
+  if(big){${partition(R)}}else{${partition(L)}}
+  return stepDown;
+}
+vec3 merge(vec3 a,vec3 b,float k){
+  float d=b.x-a.x;
+  float s=sqrt(d*d+.18*k*k);
+  return vec3(.5*(a.x+b.x+s),mix(a.yz,b.yz,.5+.5*d/s));
+}
+vec3 lens(vec2 v,float r){
+  return vec3(r*r-dot(v,v),-2.*v);
+}
+// An implicit meniscus. The field carries its two partials for smooth reflection normals.
+vec3 profile(vec2 p) {
+  if(small) return lens(p,1.);
+  float k = big ? -.149 : .139;
+  float l = big ? .155 : -.294;
+  float u = p.x;
+  vec2 q=p-vec2(0.,u*(max(u,0.)*k+l));
+  vec3 f=lens(q,1.);
+  f=merge(f,lens(q-vec2(1.066,.0),big?.439:.452),.812);
+  f=merge(f,lens(q-vec2(1.504,0.),big?.172:.277),.226);
+  f=merge(f,lens(q-vec2(1.763,.015),big?.137:.212),.107);
+  f=merge(f,lens(q-vec2(2.052,.015),big?.295:.148),.082);
+  f.y-=f.z*(2.*k*max(u,0.)+l);
+  return f;
+}
+vec3 bumped(vec3 p,vec3 n,float a){
+  vec2 u=p.xy+p.z*vec2(.57,.71);
+  vec3 n1=vec3(noise(u*7.),noise(u.yx*6.+7.),noise(u*3.+16.))-.5;
+  vec3 n2=vec3(noise(u*82.),noise(u.yx*56.+7.),noise(u*67.+16.))-.5;
+  return normalize(n+n1*a+n2*(a*.21));
+}
+vec3 shell(vec3 p){
+  return normalize(vec3(-profile(p.xy).yz,2.*p.z*stretch*stretch));
+}
+float field(vec3 p){
+  return profile(p.xy).x-sq(p.z*stretch);
+}
+vec3 world(vec3 v){return vec3(v.xy*basis,v.z);}
+float segment(vec3 p,vec3 d,out vec3 n) {
+  float stop=4.;
+  n=vec3(0);
+  for(int i=0;i<6;i++){
+    if(i>=count)break;
+    vec4 w=walls[i];
+    float dp=dot(w.xyz,d);
+    if(dp>0.00002) {
+      float s=(w.w-dot(w.xyz,p))/dp;
+      if(s<stop) {stop=s;n=-w.xyz;}
+    }
+  }
+  stop=max(stop,.0001);
+  if(stop>3.6 || field(p+d*stop)<0.){
+    float lo=0.,hi=stop;
+    for(int i=0;i<11;i++){
+      float m=.5*(hi+lo);
+      if(field(p+d*m)>0.) lo=m;else hi=m;
+    }
+    vec3 q=p+lo*d;
+    n=shell(q);
+    return lo;
+  }
+  n=bumped(p+stop*d,n,.021);
+  return stop;
+}
+vec4 traverse(vec3 p,vec3 nd,float ior){
+  vec3 d=refract(vec3(0.,0.,-1.),nd,1./ior);
+  float total=0.;
+  float power=1.;
+  for(int i=0;i<6;i++) {
+    vec3 n;
+    float s=segment(p,d,n);
+    total+=s;
+    p+=s*d;
+    vec3 outRay=refract(d,-n,ior);
+    if(dot(outRay,outRay)>.5) {
+      float fr=1.-max(0.,dot(outRay,n));
+      power*=1.-.68*fr*fr*fr;
+      return vec4(world(outRay)*.5+.5,power*exp(-total*.19));
+    }
+    d=reflect(d,n);
+    power*=.90;
+  }
+  return vec4(world(d)*.5+.5,.18);
+}
+const int N=15;
+const vec4 beads[N]=vec4[](
+  vec4(1.125,.645,.029,.97), vec4(1.119,.563,.009,.98),
+  vec4(1.551,.801,.025,.88), vec4(1.472,.849,.008,.99),
+  vec4(1.247,.753,.085,.83), vec4(1.377,.788,.011,.81),
+  vec4(1.631,.741,.009,1.), vec4(1.375,.428,.009,1.),
+  vec4(1.431,.908,.006,1.), vec4(1.693,.502,.018,.95),
+  vec4(2.125,.689,.015,.93), vec4(2.053,.703,.041,.94),
+  vec4(2.133,.722,.005,.93), vec4(1.836,.479,.007,.89),
+  vec4(1.288,.473,.019,.91)
+);
+void main(){
+  vec2 xy=scene();
+  big=xy.x>1.281;
+  small=false;
+  float a=big?3.614:.606;
+  basis=rot(-a);
+  vec2 r=basis*(xy-(big?vec2(3.161,.66):vec2(.123,-.066)))/(big?.551:.511);
+  stretch=big?1.16:1.277;
+  for(int i=0;i<N;i++){
+    vec4 b=beads[i];
+    vec2 v=(xy-b.xy)/b.z;
+    if(dot(v,v)>1.01) continue;
+    basis=rot(.75+float(i)*1.89);
+    v=basis*v;
+    v.y/=b.w;
+    if(dot(v,v)<1.) {r=v;small=true;stretch=1.33+.45*sin(float(i)*24.);break;}
+    basis=rot(-a);
+  }
+  front=red=blue=green=vec4(0.);
+  float bound=profile(r).x;
+  if(bound<0.)return;
+  float z=sqrt(bound)/stretch;
+  vec3 p=vec3(r,z);
+  vec3 n=shell(p);
+  float quality=smoothstep(.071,.216,n.z);
+  float side=0.;
+  count=0;
+  if(!small){
+    for(int i=0;i<5;i++){
+      float down=cleave(p);
+      if(down<=0.)break;
+      p.z-=down;
+    }
+    if(p.z< -z || clearance<-.0001)return;
+    if(abs(z-p.z)>.00002) {
+      float strand=dot(p.xy,vec2(-wallN.y,wallN.x));
+      float h=p.z+.09*sin(strand*6.);
+      float flake=noise(vec2(213.*h,14.*strand));
+      float stress=.066*sin(h*13.+strand*4.)+.033*(flake-.5)+.007*cos(269.*h);
+      side=sat(2.3*(z-p.z));
+      n=bumped(p,normalize(wallN+vec3(.2,-.41,1.)*stress),.055);
+    }
+    else {
+      float b=1.-smoothstep(.0,.005+.184*chip,clearance);
+      n=normalize(mix(n,wallN,.81*b));
+      n=bumped(p,n,.002+.025*b);
+    }
+    n.z=max(.008,n.z);
+    n=normalize(n);
+  }
+  vec3 m=world(n);
+  front=vec4(m*.5+.5,.02+.5*quality+.46*side);
+  red=traverse(p,n,1.477);
+  green=traverse(p,n,1.499);
+  blue=traverse(p,n,1.537);
+}
+`);
+
+const shade=program(common+`
+uniform sampler2D F,R,G,B;
+out vec4 frag;
+float band(float d,float w,float s){
+  return 1.-smoothstep(w,w+s,abs(d));
+}
+vec3 backdrop(vec2 p){
+  float phase=t*.092;
+  vec2 q=p-vec2(2.15+.12*cos(phase),.395+.10*sin(phase));
+  vec3 a=vec3(.00065,.00092,.0019);
+  a+=vec3(.001,.008,.014)*exp(-1.95*sq(p.x-.54)-3.*sq(p.y-.47));
+  a+=vec3(.0015,.0082,.028)*exp(-1.1*sq(q.x)-3.*sq(q.y));
+  a+=vec3(.030,.001,.010)*exp(-1.7*sq(p.x-2.26)-9.*sq(p.y-.028));
+  return a;
+}
+vec3 sky(vec3 d){
+  vec3 v=d;
+  v.xy=rot(-.785+.089*sin(.134*t))*d.xy;
+  v.xz=rot(.26+.16*sin(.093*t))*v.xz;
+  v.yz=rot(-.06+.15*cos(.11*t))*v.yz;
+  v.y+=.105*sin(4.1*v.x+1.7*v.z+.24*sin(.28*t));
+  float l=v.y+.215*v.x-.19*v.z;
+  float f=sat(.6-.68*v.z+.4*v.x);
+  float a=v.x-.39*v.z-.156*v.y;
+  float h=v.z-.3*v.y;
+  vec3 c=vec3(.0002,.001,.002);
+  c+=vec3(.0005,.029,.071)*smoothstep(.2,.85,l);
+  c+=vec3(.0,.086,.135)*exp(-sq((l-.4)*3.5))*f;
+  c+=vec3(.0009,.32,.49)*band(l-.434,.018,.057)*f;
+  c+=vec3(2.2,4.8,5.4)*band(l-.487,.006,.021)*f;
+  c+=vec3(.0,.33,.31)*band(l-.25,.006,.005)*f;
+  c+=vec3(.697,.061,.001)*exp(-sq((l+.62)*4.8))*sat(.4+.56*v.x-.5*v.z);
+  c+=vec3(6.,1.04,.071)*band(l+.647,.019,.066)*sat(.56+.56*v.x-.45*v.z);
+  c+=vec3(.35,.001,.07)*exp(-sq((l+.39)*6.))*sat(.5-.7*v.x);
+  c+=vec3(1.,.6,.78)*band(l+.397,.009,.014)*sat(.4-.88*v.x);
+  c+=vec3(.029,.0001,.19)*exp(-sq(a*4.))*sat(-v.z);
+  c+=vec3(3.2,1.94,1.9)*band(a-.01,.021,.028)*sat(-v.z-.37);
+  c+=vec3(.009,.044,.081)*exp(-sq((h-.32)*4.))*sat(.66-.9*v.x);
+  c+=vec3(4.1,5.15,5.4)*band(h-.368,.026,.036)*smoothstep(.16,.39,v.y);
+  c+=vec3(.6,1.3,1.65)*band(h-.176,.006,.021)*smoothstep(.16,.4,v.y);
+  c+=vec3(1.9,.63,.44)*band(h+.26,.009,.023)*smoothstep(.27,.81,-v.y);
+  c+=vec3(2.2,.11,.008)*band((l+.731),.009,.017)*sat(.9+.85*v.x+.2*v.z);
+  c+=vec3(.3,.4,.57)*exp(-15.*abs(a+.6))*sat(-v.z-.11);
+  c+=vec3(.21,.71,.6)*band(l-.71,.006,.017)*sat(-v.x+.2);
+  c+=vec3(11.,7.6,5.1)*smoothstep(.978,.998,dot(v,normalize(vec3(.91,.12,.44))));
+  return c;
+}
+vec3 glass(vec2 p,vec3 n, vec4 red,vec4 green,vec4 blue,float surface){
+  vec3 rf=reflect(vec3(0,0,-1),n);
+  vec3 a=sky(red.xyz*2.-1.);
+  vec3 b=sky(green.xyz*2.-1.);
+  vec3 c=sky(blue.xyz*2.-1.);
+  vec3 tr=vec3(dot(vec3(.76,.23,.01),vec3(a.r,b.r,c.r)),dot(vec3(.16,.73,.11),vec3(a.g,b.g,c.g)),dot(vec3(.03,.26,.71),vec3(a.b,b.b,c.b)));
+  vec3 e=vec3(red.a,green.a,blue.a);
+  vec3 transmittance=pow(e,vec3(2.46,1.21,.96));
+  vec3 glint=sky(rf);
+  float side=sat((surface-.52)/.46);
+  float rim=1.-sat((surface-.02)*2.);
+  glint*=1.-rim*.82;
+  glint+=vec3(.19,.69,.87)*side*pow(1.-n.z,2.);
+  float fresnel=.041+.76*pow(sat(1.-n.z),4.23);
+  vec3 col=tr*transmittance;
+  col+=vec3(.0003,.002,.01)*(1.-e)*(.1+n.z)+.22*backdrop(p);
+  col=col*(1.-fresnel)+glint*(fresnel+.064);
+  col+=vec3(.07,.24,.48)*exp(-8.*n.z);
+  col+=side*vec3(.03,.063,.105)*(2.-n.z);
+  return mix(col,vec3(.19,.43,.58),.81*rim);
+}
+void main(){
+  vec2 p=scene();
+  vec4 f=texture(F,uv);
+  vec3 c=backdrop(p);
+  if(f.a>.01)c=glass(p,normalize(f.xyz*2.-1.),texture(R,uv),texture(G,uv),texture(B,uv),f.a);
+  frag=vec4(c,1.);
+}
+`)
+const finish=program(common+`
+uniform sampler2D S;
+out vec4 frag;
+void main(){
+  vec2 px=.266/res;
+  vec3 c=(texture(S,uv+px).rgb+texture(S,uv-px).rgb+texture(S,uv+vec2(px.x,-px.y)).rgb+texture(S,uv-vec2(px.x,-px.y)).rgb)*.25;
+  vec3 b=textureLod(S,uv,2.).rgb*.05+textureLod(S,uv,4.).rgb*.055+textureLod(S,uv,6.).rgb*.083;
+  c+=b;
+  c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
+  c=pow(clamp(c,0.,1.),vec3(.4545));
+  c+=(hash(gl_FragCoord.xy)-.5)*.013;
+  frag=vec4(c,1.);
+}
+`)
+let w,h,textures=[],targets=[];
+function target(n,mips){
+  let f=gl.createFramebuffer();targets.push(f);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  let buffers=[];
+  for(let i=0;i<n;i++){
+    let tex=gl.createTexture();textures.push(tex);
+    gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texStorage2D(gl.TEXTURE_2D,mips?7:1,half?gl.RGBA16F:gl.RGBA8,w,h)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,mips?6:0);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mips?gl.LINEAR_MIPMAP_LINEAR:gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,mips?gl.LINEAR:gl.NEAREST);
+    for(let k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+    buffers.push(gl.COLOR_ATTACHMENT0+i);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,tex,0);
+  }
+  gl.drawBuffers(buffers);
+}
+function paint(p,frame,t){
+  gl.useProgram(p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,targets[frame]||null)
+  gl.uniform2f(gl.getUniformLocation(p,'res'),w,h);
+  gl.uniform1f(gl.getUniformLocation(p,'t'),t);
+  gl.drawArrays(gl.TRIANGLES,0,3)
+}
+function setup(){
+  w=canvas.width=Math.max(64,Math.round(innerWidth*devicePixelRatio));
+  h=canvas.height=Math.max(64,Math.round(innerHeight*devicePixelRatio));
+  gl.viewport(0,0,w,h);
+  for(let f of targets)gl.deleteFramebuffer(f);
+  for(let x of textures)gl.deleteTexture(x);
+  targets=[];textures=[];
+  target(4,false);target(1,true);
+  paint(bake,0,0);
+  ['F','R','B','G','S'].forEach((key,i)=>{
+    const p=i===4?finish:shade;
+    gl.useProgram(p);
+    gl.activeTexture(gl.TEXTURE0+i);
+    gl.bindTexture(gl.TEXTURE_2D,textures[i]);
+    gl.uniform1i(gl.getUniformLocation(p,key),i)
+  });
+}
+function draw(t){
+  paint(shade,1,t)
+  gl.generateMipmap(gl.TEXTURE_2D);
+  paint(finish,2,t)
+}
+setup();
+const start=performance.now()
+let last=-1
+function tick(now) {
+  const t=still===null?(now-start)*.001:Number(still);
+  if(last<0||t-last>.032||still!==null) {draw(t); last=t}
+  if(still===null)requestAnimationFrame(tick)
+}
+tick(start)
+window.addEventListener('resize',()=>{setup();draw(still===null?(performance.now()-start)*.001:Number(still))})
+</script></body></html>

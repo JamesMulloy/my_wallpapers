@@ -1,0 +1,22 @@
+{
+  "title": "Glasswake",
+  "description": "A great shoal of folded glass turns in the dark. A signal passes from one to the next, illuminating the depths.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Abstract", "Relaxing", "Nature"],
+  "general": {
+    "supportsaudioprocessing": false,
+    "properties": {
+      "speed": {"order": 10, "type": "slider", "text": "Current speed (%)", "min": 0, "max": 160, "value": 100, "fraction": false},
+      "light": {"order": 20, "type": "slider", "text": "Luminosity (%)", "min": 30, "max": 120, "value": 100, "fraction": false},
+      "surges": {"order": 30, "type": "bool", "text": "Waves of light", "value": true},
+      "quality": {"order": 40, "type": "combo", "text": "Resolution", "value": "medium", "options": [
+        {"label": "Economy (2 MP)", "value": "low"},
+        {"label": "Dual HD (4.2 MP)", "value": "medium"},
+        {"label": "4K (8.5 MP)", "value": "high"}
+      ]}
+    }
+  }
+}

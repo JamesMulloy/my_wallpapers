@@ -1,0 +1,19 @@
+{
+  "title": "Cloud Courier",
+  "description": "Night mail on the high wind. The burner lights up its silk canopy above five moving banks of sunset clouds.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Landscape", "Relaxing", "Sky"],
+  "general": {
+    "properties": {
+      "speed": {"order": 10, "type": "slider", "text": "Flight speed (%)", "min": 0, "max": 200, "value": 100},
+      "fleet": {"order": 20, "type": "bool", "text": "Distant balloons", "value": true},
+      "stars": {"order": 30, "type": "bool", "text": "Stars and meteors", "value": true},
+      "parallax": {"order": 40, "type": "slider", "text": "Mouse parallax", "min": 0, "max": 100, "value": 45},
+      "brightness": {"order": 50, "type": "slider", "text": "Brightness (%)", "min": 25, "max": 100, "value": 100},
+      "bezel": {"order": 60, "type": "slider", "text": "Combined center bezel (px)", "min": 0, "max": 200, "value": 0}
+    }
+  }
+}

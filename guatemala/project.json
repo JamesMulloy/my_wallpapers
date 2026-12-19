@@ -1,0 +1,48 @@
+{
+  "title": "Guatemala · Entre cielo y selva",
+  "description": "Sunlight travels through a stained-glass portrait of Guatemala. A quetzal and a Monja Blanca frame Lake Atitlán and Tikal. Move the pointer over the glass or click to send a ripple of light through the panes.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Nature", "Landscape", "Relaxing"],
+  "general": {
+    "supportsaudioprocessing": false,
+    "properties": {
+      "light": {
+        "order": 10, "text": "Light behind the glass", "type": "combo", "value": "local",
+        "options": [
+          { "label": "Local sunrise and sunset", "value": "local" },
+          { "label": "Fast day and night cycle", "value": "passing" },
+          { "label": "Sunlight", "value": "sun" },
+          { "label": "Twilight", "value": "dusk" }
+        ]
+      },
+      "latitude": {
+        "order": 11, "text": "Latitude (south is negative)", "type": "slider",
+        "value": 42.47, "min": -90, "max": 90, "fraction": true, "precision": 2, "editable": true,
+        "condition": "light.value == 'local'"
+      },
+      "longitude": {
+        "order": 12, "text": "Longitude (west is negative)", "type": "slider",
+        "value": -70.95, "min": -180, "max": 180, "fraction": true, "precision": 2, "editable": true,
+        "condition": "light.value == 'local'"
+      },
+      "motion": {
+        "order": 20, "text": "Motion speed (%)", "type": "slider",
+        "value": 100, "min": 0, "max": 150, "editable": true, "fraction": false
+      },
+      "texture": {
+        "order": 30, "text": "Glass texture (%)", "type": "slider",
+        "value": 100, "min": 0, "max": 150, "editable": true, "fraction": false
+      },
+      "interactive": {
+        "order": 40, "text": "Pointer light and click ripples", "type": "bool", "value": true
+      },
+      "brightness": {
+        "order": 50, "text": "Brightness (%)", "type": "slider",
+        "value": 100, "min": 40, "max": 130, "editable": true, "fraction": false
+      }
+    }
+  }
+}

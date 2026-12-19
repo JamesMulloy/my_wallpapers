@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>Halation</title>
+<style>*{margin:0}html,body,canvas{display:block;width:100%;height:100%;overflow:hidden;background:#04040a}</style>
+<canvas></canvas>
+<script>
+const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
+const program=gl.createProgram();
+function shader(type,src){
+ const part=gl.createShader(type);
+ gl.shaderSource(part,'#version 300 es\n'+src);
+ gl.compileShader(part);
+ if(!gl.getShaderParameter(part,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(part));
+ gl.attachShader(program,part);
+}
+shader(gl.VERTEX_SHADER,`void main(){
+ vec2 v=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+ gl_Position=vec4(v,0.,1.);
+}`);
+shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+uniform float t;
+uniform vec2 res;
+out vec4 col;
+float sq(float x){return x*x;}
+float gauss(float x){return exp(-x*x);}
+float hash(vec2 p){
+ vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
+ a+=dot(a,a.yzx+33.33);
+ return fract((a.x+a.y)*a.z);
+}
+vec3 hue(float a){return .5+.5*cos(6.28318*(a-vec3(.0,.3333,.6667)));}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+
+// Luminous discs of confusion behind the splintered pane.
+vec3 bokeh(vec2 p,float id,float focus, float layer){
+ vec2 v=p*vec2(4.5,6.1)*layer;
+ v+=vec2(5.82*layer+.14*sin(.16*t+layer),.5*layer);
+ vec2 cell=floor(v), local=fract(v)-.5;
+ float r=hash(cell+layer);
+ vec2 diff=local-.4*(vec2(hash(cell+2.5),hash(cell-1.6))-.5);
+ float radius=.024+(.085+.13*r)*focus;
+ float d=length(diff)/radius;
+ vec3 color=mix(vec3(1.,.28,.044),vec3(1.,.91,.49),r*r);
+ color=mix(color,vec3(.18,.76,.98),smoothstep(.48,.53,hash(cell+5.17)));
+ float fade=pow(hash(cell-2.15),3.)*(.4+.6*sq(cos(.19*t+30.*r)));
+ float mask=.24+.76*gauss(4.*(p.y-.16*sin(2.7*p.x)));
+ float iris=1.-smoothstep(.75,1.09,d);
+ return color*mask*fade*(iris*(1.65-focus*.94)+.4*gauss((d-.92)*9.)+.13*gauss(d*.6));
+}
+vec3 lights(vec2 p,float id,float focus){
+ float dx=.055*sin(t*.23);
+ vec3 c=vec3(.004,.013,.025);
+ vec2 lamp=p-vec2(-.79+dx,.09);
+ c+=vec3(1.,.35,.07)*gauss(length(lamp)*3.6)*.64;
+ c+=vec3(1.,.69,.28)*gauss(length(lamp)*12.)*1.6;
+ c+=vec3(1.,.61,.17)*gauss(lamp.y*195.)*gauss(lamp.x*1.9)*.6;
+ vec2 teal=p-vec2(.94+dx,.08*cos(.12*t));
+ float b=teal.y-.44*teal.x;
+ c+=vec3(.005,.43,.66)*gauss(length(teal)*1.87)*.44;
+ c+=vec3(.03,.84,.75)*gauss(b*9.)*gauss(teal.x*2.52);
+ c+=vec3(.21,.85,1.)*gauss((b-.09)*33.)*gauss(teal.x*3.2);
+ c+=vec3(.64,.22,.94)*gauss(length(p-vec2(.3,-.32))*3.)*.42;
+ c+=bokeh(p,id,focus,.78)+bokeh(p+.124,id,focus*.7,1.89)*.65+bokeh(p-.24,id,focus*.48,3.4)*.56;
+ return c;
+}
+float tooth(float x){return abs(fract(x)-.5);}
+void main(){
+ vec2 p=(gl_FragCoord.xy/res-.5)*vec2(3.5555556,1.);
+ vec2 origin=vec2(-.74,.105);
+ vec2 q=rot(-.13)*(p-origin);q.y+=.043*q.x*q.x;
+ float r=length(q);
+ float angle=atan(q.y,q.x);
+ float theta=(angle/6.2831853+.5)*28.;
+ // Couple the angles and radii to break the pressure fronts into splinters.
+ float noise=tooth(r*1.73+.22)*.029+tooth(r*8.)*.009+tooth(41.*r)*.0024+tooth(133.*r)*.0014;
+ float at=theta+.29*sin(angle*7.+1.7)+.26*sin(angle*4.)-.57*log(1.+r)*sin(angle*5.+.5)+noise/(.025+r);
+ float radial=mod(floor(at),28.);
+ float jitter=hash(vec2(radial,2.4));
+ float h=log(1.+r*10.)*(1.17+jitter*.93)+jitter*.62;
+ float hw=h+.62*(fract(at)-.5)*sin(8.*radial+floor(h+.5))+.038*abs(fract(2.*at)-.5)+.03*sq(fract(at)-.5)+.084*tooth(1.84*fract(at)+radial*.631)+.008*tooth(9.82*fract(at)+radial*.37);
+ float band=floor(hw);
+ float ray=abs(fract(at)-.5);
+ float dr=(.5-ray)*r*.247;
+ float shell=(.5-abs(fract(hw)-.5))*(r+.1)*.52;
+ float d=min(dr,shell);
+ float branch=(.5-abs(fract(hw+fract(at)*.45+radial*.21)-.5))*(r+.1)*.52;
+ float id=hash(vec2(mod(radial,28.),band));
+ float focus=.24+1.05*hash(vec2(band,mod(radial,28.)));
+ vec2 slope=vec2(id-.5,hash(vec2(id*97.,54.))-.5);
+ float spread=.57+.32*sin(27.*id+.13*t);
+ vec2 w=p+slope*spread+q*.18*(1.-focus);
+ vec3 color=lights(w,id,focus);
+ // Long reflections on the tilted glass and light trapped under the edge.
+ float u=dot(w,vec2(.52,.85))-.46*sin(17.*id+.14*t);
+ vec3 tint=pow(hue(mix(.065,.49,smoothstep(-.6,.8,p.x))+.074*id),vec3(2.));
+ color+=tint*.19*gauss(3.*u)+vec3(.19,.21,.22)*gauss(u*18.);
+ color+=vec3(.22,.27,.29)*gauss((u-.021)*230.);
+ color*=.47+.78*id;
+ float bevel=.0017+.017*id*id*(.7+.44*sin(8.*r+angle))+.002*tooth(16.*q.y);
+ color+=.30*vec3(1.,.85,.73)*(1.-smoothstep(0.,.24,r))*gauss(q.y*85.);
+ color+=.53*vec3(1.,.53,.12)*gauss((q.y-.035*q.x)*192.)*gauss(q.x*1.05);
+ float e=d/bevel;
+ vec3 spectrum=pow(hue(.11+e*.52+.22*sin(6.*angle+.24*t)+id),vec3(1.9));
+ float gleam=.25+.75*sq(sin(r*8.+id*19.+.34*t));
+ float aa=max(.00055,.85/res.y);
+ float facet=1.-smoothstep(bevel-aa,bevel+aa,d);
+ color=mix(color,.31*color.bgr+1.59*spectrum*gleam+.06*tint,facet);
+ color+=.42*spectrum*gauss((d-bevel*1.62)/.003)*gleam;
+ color+=smoothstep(.17,.49,ray)*gauss(branch/(aa*.71))*gleam;
+ color+=.33*vec3(.54,.79,1.)*gauss((e-.35)*8.)*gleam;
+ color+=(gauss(d/aa)+.88*gauss((d-bevel)/aa))*(gleam+.25)*vec3(1.,.94,.86);
+ color+=tint*gauss(d*36.)*.26*gleam;
+ color+=.15*gleam*tint*gauss((d-.042*id)*320.);
+ color+=.14*gleam*vec3(.89,.97,1.)*gauss((d-.049*id)*620.);
+ color+=.19*gleam*tint*gauss((d-.047*id)*109.);
+ color+=vec3(1.,.46,.08)*gauss(r*6.)*.42+vec3(1.,.95,.71)*gauss(r*28.)*1.3;
+ float vignette=1.-.34*dot(p*vec2(.65,1.12),p*vec2(.65,1.12));
+ col=vec4(pow(1.-exp(-1.31*color*vignette),vec3(.81))+(hash(gl_FragCoord.xy)-.5)*.016,1.);
+}
+`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const timeLoc=gl.getUniformLocation(program,'t'),sizeLoc=gl.getUniformLocation(program,'res');
+const frozen=new URLSearchParams(location.search).get('t'), start=performance.now();
+function draw(seconds){
+ gl.uniform1f(timeLoc,seconds);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function resize(){
+ const d=Math.min(devicePixelRatio,3840/innerWidth);
+ canvas.width=Math.max(1,Math.round(innerWidth*d));canvas.height=Math.max(1,Math.round(innerHeight*d));
+ gl.viewport(0,0,canvas.width,canvas.height);
+ gl.uniform2f(sizeLoc,canvas.width,canvas.height);
+ draw(frozen===null?(performance.now()-start)/1000:Number(frozen));
+}
+window.addEventListener('resize',resize);
+resize();
+if(frozen===null){
+ let last=0;
+ function frame(now){
+   if(!document.hidden&&now-last>1000/32){draw((now-start)/1000);last=now}
+   requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+}
+</script></html>

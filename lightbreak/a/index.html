@@ -1,0 +1,183 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Static Cling</title>
+<style>html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#08091b}</style>
+<canvas></canvas>
+<script>
+const canvas=document.querySelector('canvas'), gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
+const head=`#version 300 es
+precision highp float;
+uniform float t;
+uniform vec2 res;
+uniform highp int pass;
+float sq(float x){return x*x;}
+float bell(float x){return exp(-x*x);}
+float hash(vec2 p){
+ vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+ vec2 a=floor(p), b=fract(p); b=b*b*(3.-2.*b);
+ return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
+}
+`;
+const vertex=head+`
+layout(location=0) in vec2 uv;
+out vec3 pos,N;
+out vec2 st;
+float ridge(float s,float w){return sqrt(s*s+w*w);}
+vec3 sheet(vec2 p){
+ float x=p.x,v=p.y;
+ float wind=sin(3.1*x-.39*t)+.39*sin(7.8*x+.51*t);
+ float angle=1.44+2.25*x+.27*sin(x*4.2+.3)+.185*wind;
+ float y=.154*sin(3.97*x-.15)+.047*sin(6.3*x+.4)+.034*wind;
+ float width=.322+.052*cos(5.*x+2.)+.023*sin(10.*x+.3*t);
+ float b=v*width;
+ float z=.06*sin(5.*x-.32*t);
+ if(pass==2){
+   angle+=.62+.65*sin(3.*x-.27*t);
+   b=width*(.88+.22*v);
+   y+=.072*cos(4.*x+.39*t);z+=.06;
+ }
+ float u=x+.06*sin(.41*t+2.*x);
+ float d=.046*sin(5.3*v+3.7*u+.52*wind)+.022*cos(8.8*v-6.*u+.23*wind);
+ float s=1.5*v+.52*sin(3.*u)+.14*wind;
+ d+=.039*ridge(s,.032)-.037*ridge(s-.53,.016);
+ d+=.021*ridge(s+.72+.51*sin(6.*u),.022);
+ d+=.017*sin(13.*v+4.*u+.52*sin(7.*u)+wind*.2);
+ // A stretched film develops fan-shaped stress lines near each pinch.
+ float stress=.5+.5*cos(7.4*u+1.6*v);
+ float f=v+.119*sin(3.5*u+.4*v)+.032*wind;
+ d+=stress*(.0052*sin(30.*f+2.*u)+.0021*sin(53.*f-4.*u));
+ float m=2.3*u+v*.47;
+ d+=.032*ridge(sin(2.6*m+.5*v),.025)-.023*ridge(sin(2.6*m-.23*v+.7),.014);
+ float a=angle+.27*sin(4.*u+2.*v)+.13*cos(6.*u-3.*v);
+ float r=.009*sin(24.*u+v*3.)+.003*sin(66.*u+2.*v);
+ b+=r*pow(abs(v),5.);
+ return vec3(x+.089*sin(3.*x+.44*t)*v+.022*sin(7.*v+3.*u),
+ y+b*cos(a)-d*sin(a),z+b*sin(a)+d*cos(a));
+}
+void main(){
+ st=uv;
+ if(pass==0){gl_Position=vec4(uv,0,1);pos=N=vec3(0);return;}
+ pos=sheet(uv);
+ vec2 h=vec2(.00055,0);
+ N=normalize(cross(sheet(uv+h)-sheet(uv-h),sheet(uv+h.yx)-sheet(uv-h.yx)));
+ gl_Position=vec4(pos.x*.5625,pos.y*2.,-pos.z,1.);
+}`;
+const fragment=head+`
+in vec3 pos,N;
+in vec2 st;
+out vec4 color;
+vec3 spectrum(float h){
+ vec3 c=.5+.5*cos(6.283185*(h+vec3(.0,.667,.333)));
+ return .016+.984*c*c;
+}
+vec3 room(vec2 p){
+ float w=p.y-.19*sin(4.*p.x-.18+.06*sin(.4*t));
+ vec3 c=vec3(.004,.006,.026);
+ c+=vec3(.014,.054,.28)*bell((w+.06)*4.)*(.5+.5*sin(4.*p.x+.9));
+ c+=vec3(.095,.018,.195)*bell((w-.11)*3.7)*bell((p.x+.86)*1.6);
+ c+=vec3(.006,.077,.125)*bell((p.x-1.12)*2.)*bell((p.y+.18)*3.);
+ c+=vec3(.068,.024,.038)*bell((p.x+.52)*2.)*bell((p.y+.44)*5.);
+ return c;
+}
+float band(float v,float w,float blur){return 1.-smoothstep(w,w+blur,abs(v));}
+void main(){
+ vec2 screen=(gl_FragCoord.xy/res-.5)*vec2(3.555556,1.);
+ float grain=(hash(gl_FragCoord.xy)-.5)*.016;
+ if(pass==0){color=vec4(room(screen)+grain,1);return;}
+ float x=st.x,v=st.y;
+ vec2 q=vec2(x,v*.3);
+ float fold=noise(q*vec2(5.,19.));
+ float micro=noise(q*vec2(18.,145.));
+ vec3 n=normalize(N);
+ n.xy+=vec2(.008,.015)*(micro-.5)+.034*(fold-.5);
+ n=normalize(n);
+ vec3 eye=normalize(vec3(-pos.xy*.12,1.));
+ if(dot(n,eye)<0.)n=-n;
+ float cosine=abs(dot(n,eye));
+ vec3 r=reflect(-eye,n);
+ float a=.36*sin(.29*t)+.17;
+ float k=dot(r,normalize(vec3(.46+a,.88,.26)));
+ float j=dot(r,normalize(vec3(-.88,.4,.48+a)));
+ float edge=1.-abs(v);
+ float fres=pow(1.-cosine,3.);
+ // Optical path changes with the local thickness and viewing angle.
+ float path=.29*x+.17*v+.21*fold+.16*sin(3.*x+v*2.+.31*t)
+             +.92*sqrt(.54+.46*cosine*cosine)+.004*micro;
+ vec3 film=spectrum(path+.38);
+ vec3 secondary=spectrum(path+.55+.21*r.x);
+ float soft=bell((k-.32)*3.1);
+ float box=band(k-.34,.132,.015);
+ float slit=band(k-.524,.012,.009)+.5*band(k-.565,.004,.007);
+ float arc=band(j+.32,.054,.017);
+ float rim=band(k+.67,.022,.026);
+ float light=bell((j-.63)*3.7);
+ vec3 c=room(screen+.22*n.xy)+vec3(.009,.011,.047);
+ c+=film*(.26+.41*soft+.36*light);
+ c+=secondary*(.17+.38*bell((k+.66)*4.));
+ c+=vec3(.06,.24,.55)*bell((k+.29)*6.)*(.4+.6*r.x);
+ c+=vec3(.62,.092,.018)*bell((j-.84)*6.);
+ c+=box*(.24+1.25*film)*(.5+.5*r.z);
+ c+=arc*(vec3(.35,.5,.78)+.84*secondary);
+ c+=rim*(vec3(.64,.83,1.)+film);
+ c+=slit*(1.+film)*1.6;
+ c+=fres*(.46+.95*secondary);
+ float sparkle=bell((k-.522)*47.)*bell((j+.32)*14.);
+ c+=sparkle*3.;
+ float lip=band(edge,.002,.006);
+ float hair=band(edge-.018,.001,.003);
+ c+=lip*(.85+film)+hair*.31;
+ float shine=box+arc+rim+slit+lip+hair*.3;
+ float alpha=clamp(.46+.29*soft+.25*light+.4*fres+.45*shine,.0,1.);
+ color=vec4(c+grain,alpha);
+}`;
+const program=gl.createProgram();
+for(const [type,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+ const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);
+ if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+ gl.attachShader(program,sh);
+}
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const uniform=name=>gl.getUniformLocation(program,name);
+const time=uniform('t'),res=uniform('res'),pass=uniform('pass');
+const cols=920,rows=246,points=[-1,-1,3,-1,-1,3],ids=[];
+for(let i=0;i<=cols;i++)for(let j=0;j<=rows;j++){
+ points.push(4*i/cols-2,2*j/rows-1);
+ if(i<cols&&j<rows){
+  const a=3+i*(rows+1)+j,b=a+rows+1;
+  ids.push(a,b,a+1,a+1,b,b+1);
+ }
+}
+function bind(type,data){
+ gl.bindBuffer(type,gl.createBuffer());gl.bufferData(type,data,gl.STATIC_DRAW);
+}
+bind(gl.ARRAY_BUFFER,new Float32Array(points));
+bind(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(ids));
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+const fixed=new URLSearchParams(location.search).get('t'),start=performance.now();
+function draw(now){
+ const scale=Math.min(devicePixelRatio,3840/innerWidth);
+ const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
+ const seconds=fixed===null?(now-start)/1000:Number(fixed);
+ gl.uniform2f(res,w,h);gl.uniform1f(time,4+(seconds-4)*.4);
+ gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+ gl.uniform1i(pass,0);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.enable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
+ for(const i of [1,2]){
+  gl.uniform1i(pass,i);gl.drawElements(gl.TRIANGLES,ids.length,gl.UNSIGNED_INT,0);
+ }
+ if(fixed===null)requestAnimationFrame(draw);
+}
+if(fixed!==null)addEventListener('resize',()=>draw(start));
+draw(start);
+</script>
+</html>

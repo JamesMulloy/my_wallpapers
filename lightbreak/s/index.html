@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>Fresnel</title>
+<style>*{margin:0}html,body,canvas{display:block;width:100%;height:100%;overflow:hidden;background:#04040a}</style>
+<canvas></canvas>
+<script>
+const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
+const program=gl.createProgram();
+function shader(type,src){
+ const part=gl.createShader(type);
+ gl.shaderSource(part,'#version 300 es\n'+src);
+ gl.compileShader(part);
+ if(!gl.getShaderParameter(part,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(part));
+ gl.attachShader(program,part);
+}
+shader(gl.VERTEX_SHADER,`void main(){
+ vec2 v=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+ gl_Position=vec4(v,0.,1.);
+}`);
+shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+uniform float t;
+uniform vec2 res;
+out vec4 col;
+float sq(float x){return x*x;}
+float gauss(float x){return exp(-x*x);}
+float hash(vec2 p){
+ vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
+ a+=dot(a,a.yzx+33.33);
+ return fract((a.x+a.y)*a.z);
+}
+vec3 hue(float a){return .5+.5*cos(6.28318*(a-vec3(.0,.3333,.6667)));}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+
+// The dark pupil and cut annuli of a broken anamorphic Fresnel lens.
+float tri(float x){return abs(fract(x)-.5)*2.;}
+float shard(float x){
+ return .67*tri(x*1.25+.48*tri(x+.7))+.24*tri(5.81*x)+.054*tri(11.1*x)+.006*tri(38.1*x)+.0009*tri(171.1*x);
+}
+vec3 pass(vec2 p){
+ float drift=.12*sin(t*.23);
+ vec2 q=rot(.31)*(p-vec2(-.28,-.43));
+ q.y*=1.88;
+ float r=length(q);
+ vec2 n=q/max(r,.001);
+ float a=1.570796+atan(-n.x,n.y);
+ float crack=q.x-1.05+.56*q.y-.23*shard(q.y);
+ float second=q.x+1.18-.43*q.y+.15*shard(q.y+.51);
+ float d=min(abs(crack),abs(second));
+ float gap=.014+.003*sin(t*.17);
+ float tilt=step(0.,crack)-step(second,0.);
+ float height=r+.21*tilt;
+ float k=(height-.49)*7.2;
+ float i=floor(k),f=fract(k);
+ float rail=min(f,1.-f);
+ float rand=hash(vec2(i,tilt));
+ float angle=a+tilt*.18+.12*rand+drift;
+ float lens=sin(f*2.9)*.25+f*.23;
+ float h=angle*2.7+.15*i+.035*sin(i*2.1)+lens;
+ float mainLight=sin(h);
+ float cutoff=smoothstep(.0,.20,height-.48)*(1.-smoothstep(2.30,2.85,height));
+ vec3 tint=pow(hue(.44+.155*angle+.002*i+.12*lens),vec3(2.5));
+ vec3 glass=vec3(.022,.024,.046);
+ // Broad and narrow softboxes reflected inside each cut.
+ float u=sin(angle*2.2-.22*i+.7*f);
+ vec3 spectrum=pow(hue(.55-.004*i+.10*f+.153*a+.07*sin(t*.33)),vec3(2.1));
+ glass+=tint*(.1+.63*gauss(mainLight*2.5)+.31*gauss(u*4.));
+ glass*=.36+.64*(1.-f);
+ glass+=(vec3(.033,.036,.05)+.37*spectrum)*gauss(u*2.);
+ glass+=(.42*spectrum+.055)*gauss((u+.36)*22.);
+ float m=sin(2.*angle+.22*i+.51*f+1.7);
+ glass+=vec3(.64,.78,.98)*(.20*gauss(6.*m)+.92*gauss(60.*m));
+ glass+=vec3(1.,.79,.63)*gauss(36.*mainLight)*.56;
+ glass*=.44+.56*smoothstep(.02,.135,f);
+ float b=sin(angle*3.-.24*i+f*3.2+.02*t);
+ float dispersion=.32+angle*.45+b*.12+.15*i;
+ vec3 flame=pow(hue(dispersion+f*1.43),vec3(1.68));
+ float intensity=.08+.92*sq(cos(angle*3.7+.165*i+.22*sin(.27*t)));
+ glass+=intensity*flame*(gauss((f-.099)*15.)+gauss((f-.95)*29.))*.79;
+ glass+=(.1+intensity)*vec3(.9,.94,1.)*gauss(rail*91.);
+ glass+=vec3(.63,.85,1)*(.06+.78*gauss(b*3.))*gauss((f-.156)*110.);
+ glass+=.32*gauss((f-.23)*17.)*tint;
+ float core=gauss((height-.565)*10.);
+ glass+=core*(spectrum*.5+vec3(.1,.09,.16))*gauss((angle-1.9)*1.2);
+ vec3 night=vec3(.012,.014,.033)+vec3(.04,.025,.11)*gauss((r-.5)*3.);
+ glass=mix(night,glass,cutoff);
+ // Discontinuity in the annuli, mirrored bevels and back wall.
+ float wall=d/gap;
+ float bevel=shard(q.y*1.13+.24)*.68+.67;
+ wall/=bevel;
+ glass+=vec3(.65,.87,1.)*cutoff*(.20+.80*gauss(4.*m))*(.68*gauss((f-.168)*260.)+.3*gauss((f-.878)*205.)+.37*gauss((f-.92)*200.));
+ glass+=vec3(.18,.2,.25)*gauss((f-.93)*9.)*cutoff;
+ glass+=.26*gauss((m-.35)*3.)*gauss((f-.67)*10.)*cutoff;
+ glass+=.18*sq(sin(160.*f))*cutoff*gauss((f-.055)*41.);
+ float reflection=sin((q.y+.37*r)*13.+drift*6.);
+ if(wall<1.8){
+   vec3 side=(.18+.96*pow(abs(reflection),4.))*pow(hue(.64+wall*.27+sin(4.*q.y)),vec3(1.3));
+   side+=.63*gauss((wall-.21)*14.)*vec3(1.,.89,.84);
+   side*=.29+.71*abs(sin(5.*k+wall*3.));side+=.65*gauss(5.*sin(2.*k+wall+q.y));side+=.25*glass.bgr;
+   float facet=tri(.35*q.y+wall*.21+1.13*tri(3.76*q.y+.1*wall)+.6*r);
+   side*=.31+.71*facet;
+   side+=vec3(.91,.91,1.)*.51*gauss(13.*(facet-.7));
+   if((crack<0.&&d==abs(crack))||(second>0.&&d==abs(second)))side*=.44;
+   side*=.05+.95*smoothstep(.12,.25,wall);
+   
+   glass=mix(glass,side,cutoff*(1.-smoothstep(1.55,1.8,wall)));
+ }
+ glass+=cutoff*(gauss((wall-1.69)*14.)+.67*gauss((wall-.19)*24.))*(.18+abs(reflection))*.87;
+ glass+=cutoff*(vec3(.83,.91,1.)*gauss(wall*.32)*gauss(3.*reflection)*.41+flame*.17*gauss(wall*.21));glass+=cutoff*.35*gauss(wall*1.3)*gauss(4.*reflection)*spectrum;
+ return glass;
+}
+void main(){
+ vec2 p=(gl_FragCoord.xy/res-.5)*vec2(3.5555556,1.);
+ vec2 aa=vec2(.87,.21)/res.y;
+ vec3 c=(pass(p-aa*.32)+pass(p+aa*.32))*.5;
+ col=vec4(c+(hash(gl_FragCoord.xy)-.5)*.009,1.);
+}
+`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const timeLoc=gl.getUniformLocation(program,'t'),sizeLoc=gl.getUniformLocation(program,'res');
+const frozen=new URLSearchParams(location.search).get('t'), start=performance.now();
+function draw(seconds){
+ gl.uniform1f(timeLoc,seconds);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function resize(){
+ const d=Math.min(devicePixelRatio,3840/innerWidth);
+ canvas.width=Math.max(1,Math.round(innerWidth*d));canvas.height=Math.max(1,Math.round(innerHeight*d));
+ gl.viewport(0,0,canvas.width,canvas.height);
+ gl.uniform2f(sizeLoc,canvas.width,canvas.height);
+ draw(frozen===null?(performance.now()-start)/1000:Number(frozen));
+}
+window.addEventListener('resize',resize);
+resize();
+if(frozen===null){
+ let last=0;
+ function frame(now){
+   if(!document.hidden&&now-last>1000/32){draw((now-start)/1000);last=now}
+   requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+}
+</script></html>

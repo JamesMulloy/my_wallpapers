@@ -1,0 +1,233 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lightbreak</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0e10;color:#f5f4ef;font:15px/1.45 system-ui,sans-serif;color-scheme:dark}
+main{width:min(94%,2240px);margin:clamp(18px,4vh,55px) auto}
+header,.tools,.info,.controls,nav,h1{display:flex;align-items:center}
+header,.info{justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{letter-spacing:-.04em;font-size:22px;font-weight:550;gap:12px}
+h2{font-size:clamp(23px,2vw,38px);font-weight:480;letter-spacing:-.04em;line-height:1.25}
+p{margin-top:6px;color:#babbbf;text-wrap:pretty;max-width:74ch}
+button,a{cursor:pointer;font:inherit;color:inherit;border:0;background:transparent;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #a1e4f2;outline-offset:4px}
+.tools,.controls{gap:6px}
+.tools button,.controls button,.controls a{display:flex;gap:8px;align-items:center;justify-content:center;border-radius:7px;font-size:13px;padding:9px 12px;background:#1d1e22;color:#e4e4e5}
+.tools button:hover,.controls button:hover,.controls a:hover{background:#303137}
+.tools button[aria-pressed=true]{color:#b8f5e7;background:#19322e}
+.tools svg,.controls svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#theater{display:grid;place-items:center;margin:22px auto 0;background:#08090b}
+#theater:fullscreen{margin:0;width:100%;height:100%;cursor:none}
+#stage{width:100%;aspect-ratio:32/9;position:relative;overflow:hidden}
+#theater:fullscreen #stage{width:min(100vw,355.55556vh)}
+#stage::after{content:"";display:none;position:absolute;inset:0 auto 0 50%;width:clamp(4px,.55vw,13px);background:#070709;transform:translateX(-50%);box-shadow:0 0 1px #fff4}
+#stage.split::after{display:block}
+iframe,#still{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+#theater[data-side] #stage{width:50%;aspect-ratio:16/9}
+#theater[data-side] #stage::after{display:none}
+#theater[data-side] :is(iframe,#still){width:200%}
+#theater[data-side=right] :is(iframe,#still){left:-100%}
+#theater[data-side]:fullscreen #stage{width:min(100vw,177.77778vh)}
+#side{min-width:107px}
+button:disabled{cursor:default;opacity:.4}
+.info{margin:20px 0 30px}
+nav{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:clamp(8px,1.3vw,26px);border-top:1px solid #ffffff21;padding-top:24px}
+nav button{padding:0;text-align:left;color:#aaabb0;font-size:clamp(13px,1vw,18px)}
+nav img{width:100%;display:block;aspect-ratio:32/9;background:black;border-radius:3px;margin-bottom:10px;opacity:.76}
+nav button:hover img,nav button[aria-current=true] img{opacity:1}
+nav button[aria-current=true] img{outline:1px solid #edede8;outline-offset:3px}
+nav button[aria-current=true],nav button:hover{color:#fff}
+nav span{display:inline-block;font:12px ui-monospace,monospace;color:#9c9ea7;margin-right:9px}
+footer{display:flex;justify-content:space-between;gap:16px;color:#929498;font-size:12px;margin-top:26px}
+.identity{display:flex;align-items:center;gap:20px}
+.rounds{display:flex;gap:3px}
+.rounds a{font-size:13px;padding:6px 10px;color:#aaabb0;border-radius:6px}
+.rounds a:hover{color:white}
+.rounds a[aria-current]{color:#eee;background:#25262b}
+.identity>a{color:#b8f5e7;font-size:13px;white-space:nowrap}
+.identity>a:hover{text-decoration:underline}
+@media(max-width:700px){.identity{width:100%;flex-wrap:wrap}.identity>a{margin-left:auto}.rounds{order:3;width:100%;justify-content:space-between}}
+#reference{min-width:85px}
+#reference[hidden]{display:none}
+@media(max-width:480px){.identity{width:100%;justify-content:space-between;gap:6px}.rounds a{padding:6px 5px;font-size:12px;white-space:nowrap}.controls{flex-wrap:wrap}h1{font-size:19px;gap:6px}}
+@media(max-width:560px){.identity{flex-wrap:wrap;gap:10px;width:100%}.rounds{flex-basis:100%;justify-content:space-between}.rounds a{padding:6px clamp(3px,1.7vw,10px);white-space:nowrap}}
+@media(min-width:801px) and (max-height:825px),(min-aspect-ratio:21/9){
+  main{margin:16px auto;width:min(94%,max(940px,calc(296vh - 828px)),2240px)}
+  .info{margin:13px 0 18px}nav{padding-top:16px}footer{margin-top:14px}
+  #theater{margin-top:14px}
+}
+.tools{flex-wrap:wrap}
+@media(max-width:800px){main{width:94%}nav{grid-template-columns:repeat(2,1fr);row-gap:20px;column-gap:16px}.info{margin:15px 0 24px}footer span:last-child{display:none}}
+nav button{align-self:start}
+header{padding-bottom:3px}
+#stage iframe{display:block;opacity:0}
+#stage iframe.ready{opacity:1}
+@media(max-width:560px){.tools{width:100%;gap:4px}.tools button{padding:8px;font-size:12px;flex:1;white-space:nowrap}.tools svg{display:none}#side{min-width:96px}}
+@media(max-width:420px){.rounds{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}}
+</style>
+<main>
+ <header>
+  <div class="identity">
+  <h1><svg width="33" height="29" viewBox="0 0 33 29" fill="none" stroke-width="3.5" aria-hidden="true">
+   <path stroke="#75e3ef" d="M2 26 12 3"/><path stroke="#98a3ff" d="M8 26 18 3"/><path stroke="#f19ac7" d="M14 26 24 3"/><path stroke="#ffd99c" d="M20 26 30 3"/>
+  </svg>Lightbreak</h1>
+  <a href="ratings.html">Rank all 30 ↗</a>
+  <div class="rounds"><a href="?round=1#a">Round 1</a><a href="?round=2">Round 2</a><a href="?round=3">Round 3</a><a href="?round=4">Round 4</a><a href="?round=5">Round 5</a><a href="?round=6">Round 6</a></div>
+  </div>
+  <div class="tools">
+   <button id="side" title="Cycle between both screens and each individual screen">Both screens</button>
+   <button id="mode" aria-pressed="true"><svg viewBox="0 0 20 20"><path d="m6 4 10 6-10 6Z"/></svg>Motion</button>
+   <button id="split" aria-pressed="true"><svg viewBox="0 0 20 20"><path d="M2 4h6v12H2zm10 0h6v12h-6z"/></svg>Bezel</button>
+   <button id="expand"><svg viewBox="0 0 20 20"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>Full screen</button>
+  </div>
+ </header>
+ <div id="theater"><div id="stage" class="split"><img id="still" alt=""></div></div>
+ <div class="info">
+  <div aria-live="polite"><h2></h2><p></p></div>
+  <div class="controls">
+   <button id="reference" aria-keyshortcuts="r" title="Switch between Static Cling and the current study">View A</button>
+   <a id="open" target="_blank" rel="noopener">Open study <svg viewBox="0 0 20 20"><path d="M6 14 15 5m-8 0h8v8"/></svg></a>
+   <button id="prev" aria-label="Previous study"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+   <button id="next" aria-label="Next study"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+  </div>
+ </div>
+ <nav aria-label="Choose a study"></nav>
+ <footer><span id="credit"></span><span>← → &nbsp; Change study &nbsp; · &nbsp; <span id="compareKey">R &nbsp; Compare A &nbsp; · &nbsp; </span>S &nbsp; Screen &nbsp; · &nbsp; P &nbsp; Motion &nbsp; · &nbsp; Z &nbsp; Bezel &nbsp; · &nbsp; X &nbsp; Full screen</span></footer>
+</main>
+<script>
+const roundOne = [
+  ['a','Static Cling','A sheet of iridescent film stretches across both screens. The folds tighten and release as the sheet twists in the light.'],
+  ['b','Glass Virga','Two storms drop sheets of glass over a mountain lake. Light travels down their edges and breaks into rain.'],
+  ['c','Vesperwing','A giant glass moth rests on a radio mast at dusk. As its wings flex, tiny reflections of the city shift inside the eyespots.'],
+  ['d','Sunwrit','The low sun shines through a glass inscription. A pulse climbs the letters and carries their colors across the salt flat.'],
+  ['e','Snell’s Fault','A slab of fractured glass turns the horizon upside down. Its three blades scatter sunlight across the water.']
+];
+const roundTwo = [
+  ['f','Shear Bloom','A frozen curl breaks in two places. Fans of color flare along the matching edges as the pieces drift apart.'],
+  ['g','Spall','An impact shatters the crest of a glass wave. The cracks carry bands of color into the second crest.'],
+  ['h','Heartwood','A snapped bar of optical glass reveals spiraling growth rings. A floating sliver splits the beam between the two cores.'],
+  ['i','Sightline','A single white ray bounces along a glass bow. When the pieces tilt out of alignment, each break sends a different color into the dark.'],
+  ['j','Quench','Thermal shock splits a thick glass arch. Light bends through the three pieces as the gaps widen and close.'],
+  roundOne[0]
+];
+const roundThree = [
+  ['k','High Water, Sixth Floor','Giant koi swim through a submerged city beyond two fractures in a rain-streaked window.'],
+  ['l','Imago of a Sun','The shell of a glass planet cracks open. Butterflies emerge with tiny eclipses in their wings.'],
+  ['m','Fissure Fern','Two glass pods open at different stages of growth. The cracks split sunlight over spirals of golden seeds.'],
+  ['n','The Nodal Gamelan','Eight hanging glass discs play a silent score. Each note cracks the glass in a different pattern and casts its colors across the floor.'],
+  ['o','Noon, Cracked Open','A suspended crystal touches the sea. The surface shatters into windows onto different hours of the day.'],
+  roundOne[0]
+];
+const roundFour = [
+  ['p','Hadal Fire','Coral light catches on the fractures inside a deep blue crystal cavity.'],
+  ['q','Aftershock','A burst of splintered glass hangs in midair. Long shards turn slowly, catching flashes of red and cyan.'],
+  ['r','Arrested Tide','Two surges of liquid glass freeze mid-break. Amber and blue reflections drift through the droplets between them.'],
+  ['s','Fresnel','Twin breaks cut through the stepped rings of a lens. Bands of reflected light slide out of alignment.'],
+  ['t','Halation','An impact splinters a glass plate. Each fragment brings a different light into focus.'],
+  roundOne[0]
+];
+const roundFive = [
+  ['u','After Tension','A polished glass coil snaps under torsion. Small chips drift between the exposed crystal faces.'],
+  ['v','Fault Light','Light spills from breaks in two glass cantilevers, casting bands of color across a mirrored floor.'],
+  ['w','Nacre','Smooth glass spheres hold fractured planes of opal and cobalt. Air bubbles catch the light as the planes turn.'],
+  ['x','Chromatic Aberration','Two chipped prisms fill the frame. As the light shifts, each edge brings a different band of color into focus.'],
+  ['y','Slipstream','A spiral of ruby glass breaks into hundreds of splinters. The fragments catch violet and turquoise light as they turn.'],
+  roundOne[0]
+];
+const roundSix = [
+  ['z','Unsealed','A thin shell of blown glass peels open. Bands of reflected light follow the curling edges.'],
+  ['aa','Shear Key','A block of optical glass splits between two precision-cut rings. Light glitters on the rough break.'],
+  ['ab','Tidal Limit','A glass moon breaks above twilight dunes. Its two halves cast a spectrum across the sand.'],
+  ['ac','Splay','Two fans of cut crystal open toward each other. The fractured blades catch the light in sequence.'],
+  ['ad','Glassfall','A rolling sheet of molten glass turns brittle. Blue and ruby reflections slip out of alignment at the cracks.'],
+  roundFive[0]
+];
+const $=s=>document.querySelector(s);
+const initial=location.hash.slice(1);
+const rounds=[roundOne,roundTwo,roundThree,roundFour,roundFive,roundSix];
+const requested=Number(new URLSearchParams(location.search).get('round'));
+const fromLetter=rounds.find(group=>group.some(([key])=>key===initial));
+const studies=rounds[requested-1]||fromLetter||rounds.at(-1);
+const roundIndex=rounds.indexOf(studies);
+const numberKeys=roundIndex>=3;
+const first=roundIndex===0;
+document.querySelectorAll('.rounds a')[roundIndex].setAttribute('aria-current','page');
+$('#reference').hidden=$('#compareKey').hidden=first;
+const [referenceKey,referenceName]=studies.at(-1);
+$('#reference').title='Switch between '+referenceName+' and the current study';
+$('#compareKey').textContent='R  Compare '+referenceKey.toUpperCase()+'  ·  ';
+let challenger=0;
+$('#reference').onclick=()=>show(selected===studies.length-1?challenger:studies.length-1);
+const webglAvailable=!!document.createElement('canvas').getContext('webgl2');
+$('nav').style.setProperty('--count',studies.length);
+let selected=0, play=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+const choices=studies.map(([key,name],i)=>{
+  const button=document.createElement('button');
+  const img=new Image();
+  img.alt=''; img.src=key+'/span.jpg';
+  const index=document.createElement('span');
+  index.textContent=key.toUpperCase();
+  button.append(img,index,name);
+  button.onclick=()=>show(i);
+  button.setAttribute('aria-keyshortcuts',numberKeys?String(i+1):key);
+  if(numberKeys)button.title='Press '+(i+1)+' to view '+name;
+  $('nav').append(button);
+  return button;
+});
+function show(i){
+  selected=(i+studies.length)%studies.length;
+  const [key,name,description]=studies[selected];
+  if(key!==referenceKey)challenger=selected;
+  $('#reference').textContent=key===referenceKey?'Back to '+studies[challenger][0].toUpperCase():'View '+referenceKey.toUpperCase();
+  choices.forEach((button,j)=>button.setAttribute('aria-current',j===selected));
+  $('h2').textContent=key.toUpperCase()+'  /  '+name;
+  $('p').textContent=description;
+  const artist=['e','j','o'].includes(key)?'Gemini 4 Neon concept, Astra animation':['d','i','n'].includes(key)?'Claude Opus 5.5':'GPT-6.3 Astra';
+  $('#credit').textContent='3840 × 1080   /   '+artist;
+  $('#open').href=key+'/index.html';
+  $('#still').src=key+'/span.jpg';
+  $('#still').alt=description;
+  $('#stage iframe')?.remove();
+  const motionAvailable=['b','k','l','m'].includes(key)||webglAvailable;
+  $('#mode').disabled=!motionAvailable;
+  $('#mode').title=motionAvailable?'Switch between the animation and a still':'The animation needs WebGL 2';
+  $('#mode').setAttribute('aria-pressed',play&&motionAvailable);
+  if(play&&motionAvailable){
+    const frame=document.createElement('iframe');
+    frame.tabIndex=-1;
+    frame.title=name;
+    frame.addEventListener('load',()=>requestAnimationFrame(()=>frame.classList.add('ready')),{once:true});
+    frame.src=$('#open').href;
+    $('#stage').append(frame);
+  }
+  document.title=name+' · Lightbreak';
+  history.replaceState(null,'','?round='+(roundIndex+1)+'#'+key);
+}
+$('#prev').onclick=()=>show(selected-1);
+$('#next').onclick=()=>show(selected+1);
+$('#mode').onclick=()=>{play=!play;show(selected)};
+$('#side').onclick=()=>{
+  const box=$('#theater');
+  const side=box.dataset.side===undefined?'left':box.dataset.side==='left'?'right':null;
+  if(side)box.dataset.side=side;
+  else delete box.dataset.side;
+  $('#side').textContent=side==='left'?'Left screen':side==='right'?'Right screen':'Both screens';
+  $('#split').disabled=!!side;
+};
+$('#split').onclick=()=>$('#split').setAttribute('aria-pressed',$('#stage').classList.toggle('split'));
+$('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('#theater').requestFullscreen();
+window.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.altKey||event.metaKey)return;
+  const study=numberKeys?Number(event.key)-1:studies.findIndex(([key])=>key===event.key.toLowerCase());
+  if(study>=0&&study<studies.length){show(study);return}
+  const action={arrowleft:'prev',arrowright:'next',z:'split',x:'expand',f:'expand',m:'mode',p:'mode',s:'side',r:first?null:'reference'}[event.key.toLowerCase()];
+  if(action){event.preventDefault();$('#'+action).click()}
+});
+show(Math.max(0,studies.findIndex(([key])=>key===location.hash.slice(1))));
+</script>
+</html>
+

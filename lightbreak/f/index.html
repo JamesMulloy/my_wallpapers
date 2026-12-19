@@ -1,0 +1,237 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Shear Bloom</title>
+<style>*{margin:0}canvas{display:block;width:100vw;height:100vh;background:#01020a}</style>
+<canvas></canvas>
+<script>
+const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
+const common=`#version 300 es
+precision highp float;
+precision highp int;
+uniform float t;
+uniform int stage;
+uniform vec2 size;
+`;
+const vs=common+`
+layout(location=0) in vec3 uvw;
+layout(location=1) in vec3 info;
+out vec3 p,n,uv;
+out vec3 data;
+vec3 curl(vec2 q){
+ float x=q.x,v=q.y;
+ float a=1.54+1.85*x+.22*sin(5.3*x+.2)+.055*sin(t*.26+3.*x);
+ float h=.134*sin(4.15*x+.2)+.038*sin(7.*x-.7)+.014*sin(t*.21+x*3.);
+ float w=.371+.042*sin(5.*x+.7);
+ float b=v*w;
+ float turn=a+.43*v+.19*sin(4.7*x+2.7*v);
+ float d=.042*sin(4.6*v+3.2*x)+.023*cos(7.1*v-4.*x)+.014*sin(10.*v+4.8*x);
+ float f=v+.29*sin(4.4*x+v);
+ d+=.036*sqrt(f*f+.001)-.032*sqrt((f-.41)*(f-.41)+.0004);
+ d+=.013*sqrt(.001+pow(abs(sin(6.*v+3.*x)),2.));
+ return vec3(x+.107*v*cos(3.*x+.34)+.028*sin(4.*v+2.*x),
+ h+b*cos(turn)-d*sin(turn),.083*sin(4.*x)+b*sin(turn)+d*cos(turn));
+}
+void main(){
+ data=info;uv=uvw;
+ if(stage==0){gl_Position=vec4(uvw.xy,0,1);p=n=vec3(0);return;}
+ vec2 q=uvw.xy;
+ vec2 e=vec2(.0005,0);
+ n=normalize(cross(curl(q+e)-curl(q-e),curl(q+e.yx)-curl(q-e.yx)));
+ p=curl(q)+n*uvw.z*.025;
+ float k=info.x;
+ p.xy+=vec2(k*(.079+.012*sin(.32*t+k)),k*(.024+.012*cos(.29*t)));
+ p.z+=k*.041;
+ gl_Position=vec4(p.x*.5625,p.y*1.84,-p.z,1);
+}`;
+const fs=common+`
+in vec3 p,n,uv,data;
+uniform sampler2D back;
+out vec4 frag;
+float g(float d){return exp(-d*d);}
+float strip(float d,float w){return 1.-smoothstep(w,w+max(.001,fwidth(d)*.72),abs(d));}
+vec3 hue(float h){
+ vec3 c=.5+.5*cos(6.283185*(h+vec3(0,.667,.333)));
+ return .012+c*c;
+}
+vec3 sky(vec2 s){
+ float y=s.y-.16*sin(4.*s.x+.23);
+ return vec3(.003,.005,.018)+g(y*3.7)*(vec3(.07,.009,.15)*g((s.x+.94)*1.7)+vec3(.008,.044,.175)*g((s.x-.83)*1.6)+vec3(.016,.009,.047));
+}
+void main(){
+ vec2 st=gl_FragCoord.xy/size,s=(st-.5)*vec2(3.555556,1);
+ float grain=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5)*.012;
+ if(stage==0){frag=vec4(sky(s)+grain,1);return;}
+ float x=uv.x,v=uv.y;
+ if(stage==3){
+  float u=data.y,b=data.z;
+  float width=.018+.84*u;
+  float d=b/width;
+  float l=smoothstep(0.,.12,u)*(1.-smoothstep(.44,1.,u));
+  vec3 col=mix(vec3(1.),hue(.35+.38*d),smoothstep(.11,.36,u));
+  frag=vec4(l*(col*(.59*g(d*1.5)+.59*strip(abs(d)-.71,.016)+.18*strip(d,.013))+.18*g(d*.72)*col),1);
+  return;
+ }
+ bool cut=data.y>.5;
+ vec3 N=normalize(n);
+ if(cut)N=normalize(cross(dFdx(p),dFdy(p)));
+ vec3 E=normalize(vec3(-p.xy*.095,1));
+ if(dot(N,E)<0.)N=-N;
+ float c=abs(dot(N,E)),F=pow(1.-c,3.);
+ vec3 r=reflect(-E,N),tr=refract(-E,N,.653);
+ float sweep=.12*sin(.29*t+.4);
+ float a=dot(r,normalize(vec3(.41+sweep,.87,.32)));
+ float b=dot(r,normalize(vec3(-.78,.38,.51-sweep)));
+ float m=dot(tr,vec3(.67,.91,.24));
+ float tone=.775-.165*x+.092*v+.073*sin(4.*x-2.*v)+.09*r.x;
+ vec3 jewel=hue(tone),echo=hue(tone+.17+.145*r.y);
+ float L=g((a-.29)*3.6),M=g((b+.46)*4.1);
+ float caustic=g((m+.27)*6.5);
+ vec3 col=sky(s+tr.xy*.26);
+ if(stage==2){
+  vec2 bend=tr.xy*vec2(.023,.082);
+  vec3 transmitted=vec3(texture(back,st+bend*.95).r,texture(back,st+bend).g,texture(back,st+bend*1.06).b);
+  col+=transmitted*(.74-.42*F);
+ }
+ col+=jewel*(.095+.65*L+.49*M)+echo*(.033+.37*caustic+.27*g((a+.7)*5.));
+ col+=strip(a-.33,.084)*(.72*jewel+.08)*(.6+.4*r.z);
+ col+=strip(b+.55,.042)*(.61*echo+.069);
+ col+=vec3(.035,.18,.63)*g((b-.62)*5.);
+ col+=vec3(.77,.065,.015)*g((a+.48)*6.)*g((x+.96)*1.3);
+ float white=strip(a-.466,.011)+.42*strip(a-.502,.0025)+.72*strip(b+.38,.008)+.64*strip(a+.817,.005);
+ col+=white*(vec3(.94,.98,1.)+.54*jewel)+F*(.34+.91*echo);
+ float edge=min((1.-abs(v))*.35,data.z);
+ if(cut){
+  float z=uv.z;
+  float k=fract(.43*r.x+.64*r.y+.31*r.z+.075*sin(t*.4)+.08*z);
+  col=col*.57+hue(tone+k*.58)*(.17+.88*g((k-.54)*5.));
+  col+=(.22+jewel)*g((z+.53)*7.)+(.3+echo)*strip(z-.49,.07);
+  col+=vec3(.89,.97,1.)*(strip(k-.66,.043)+.77*strip(abs(z)-.96,.042));
+ }else{
+  col+=(.34+echo)*g(edge*88.)+strip(edge,.001)*1.17+.38*strip(edge-.005,.00048);
+ }
+ col+=g((a-.465)*25.)*g((b+.38)*12.)*1.6;
+ if(stage==1)col*=.63;
+ else {
+  col*=.84;
+  col=min(col,.69)+.31*(1.-exp(-max(vec3(0.),col-.69)*3.22));
+ }
+ frag=vec4(col+grain,1);
+}`;
+const program=gl.createProgram();
+for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+ const shader=gl.createShader(type);gl.shaderSource(shader,src);gl.compileShader(shader);
+ if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+ gl.attachShader(program,shader);
+}
+gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const loc=s=>gl.getUniformLocation(program,s),stage=loc('stage'),time=loc('t'),size=loc('size');
+const vertices=[-1,-1,0,0,0,0,3,-1,0,0,0,0,-1,3,0,0,0,0],indices=[];
+function point(...a){vertices.push(...a);return vertices.length/6-1}
+function quad(a,b,c,d){indices.push(a,b,c,c,b,d)}
+const fault=[-.086,-.055,.022,.005,.079,.104,.032,.052,-.072,-.046,-.118,-.076,-.065,.061,.029,.102,.09,.162,.064,.078,-.024,.021,-.034,-.099,-.08];
+function interpolate(arr,u){
+ const i=Math.min(arr.length-2,Math.floor(u));return arr[i]+(arr[i+1]-arr[i])*(u-i);
+}
+function lip(side,v){
+ const z=12+side*v*12;
+ return side*(.89+interpolate(fault,z)+.091*v+.007*Math.sin(91*v)*Math.sin(43*v));
+}
+function wall(a,b,k){
+ const i=point(...a,-1,k,1,0);
+ point(...b,-1,k,1,0);point(...a,1,k,1,0);point(...b,1,k,1,0);
+ quad(i,i+1,i+2,i+3);
+}
+for(const side of [-1,1])for(const outward of [false,true]){
+ const k=outward?side:0;
+ const end=outward?side*2.1:0;
+ const cols=214,rows=42;
+ function line(i,u){
+  const start=[-1,-.5,-.5,.083,.583,1][i];
+  if(!i||i===5)return start;
+  const sign=i===1?-1:1;
+  const length=[0,.19,.32,.4,.22][i];
+  const f=Math.min(1,u/length);
+  const drift=(i<3?sign*.19:i===3?.24:-.114)*(outward?1:.79);
+  return start+drift*f+.017*Math.sin(22*f+i)*Math.sin(Math.PI*f)+.005*Math.sin(75*f);
+ }
+ for(let band=0;band<5;band++){
+  let prev;
+  for(let i=0;i<=cols;i++){
+   const u=i/cols,lo=line(band,u),hi=line(band+1,u);
+   const gap=j=>j===0||j===5?0:.012*Math.max(0,1-u/[0,.19,.32,.4,.22][j]);
+   const row=[];
+   for(let j=0;j<=rows;j++){
+    const f=j/rows,v=lo+(hi-lo)*f;
+    const shift=(gap(band)*(1-f)-gap(band+1)*f)*Math.min(1,(hi-lo)*32);
+    const x=lip(side,v)*(1-u)+end*u;
+    const q=[x,v+shift];
+    const d=Math.min(u, gap(band)>0?f*(hi-lo)*.35:1,gap(band+1)>0?(1-f)*(hi-lo)*.35:1);
+    const a=point(...q,-1,k,0,d);point(...q,1,k,0,d);
+    row.push({a,q});
+    if(j&&!i)wall(row[j-1].q,q,k);
+    if(i&&(!j||j===rows)&&(!j?(!band||gap(band)>0):(band===4||gap(band+1)>0)))wall(prev[j].q,q,k);
+    if(i&&j){
+     const A=prev[j-1].a,B=row[j-1].a,C=prev[j].a;
+     quad(A,B,C,a);quad(A+1,B+1,C+1,a+1);
+    }
+   }
+   prev=row;
+  }
+ }
+}
+
+for(const side of [-1,1]){
+ for(const [v,dx,dy,w,k] of [[-.81,.048,.18,.014,.41],[-.36,-.045,.23,.017,.66],[-.22,.019,.061,.009,.29],[.17,.057,.17,.013,.54],[.55,-.062,.21,.019,.47],[.84,.031,.13,.012,.67]]){
+  const x=lip(side,v);
+  const tri=[[x,v],[x+w,v+.009],[x+dx*side,v+dy]];
+  const a=vertices.length/6;
+  for(const z of [-1,1])for(const q of tri)point(...q,z*.47,k*side,0,.009);
+  indices.push(a,a+1,a+2,a+3,a+4,a+5);
+  for(let j=0;j<3;j++)quad(a+j,a+(j+1)%3,a+j+3,a+(j+1)%3+3);
+ }
+}
+const total=indices.length;
+for(const side of [-1,1]){
+ const root=lip(side,.083);
+ for(let i=0;i<=100;i++){
+  const u=i/100;
+  for(const b of [-1,1]){
+   const v=.083+u*(side*.44+.08*Math.sin(u*4)+.045*Math.sin(side*3))+.22*b;
+   const a=point(root+side*(u*.58-.095),v,.7,side*Math.min(1,u*2.55),u,b);
+   if(i&&b===1)quad(a-3,a-2,a-1,a);
+  }
+ }
+}
+function upload(type,arr){gl.bindBuffer(type,gl.createBuffer());gl.bufferData(type,arr,gl.STATIC_DRAW)}
+upload(gl.ARRAY_BUFFER,new Float32Array(vertices));upload(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices));
+for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i)}
+const fb=gl.createFramebuffer(),depth=gl.createRenderbuffer(),tex=gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D,tex);
+for(const [key,value] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,key,value);
+gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+const fixed=new URLSearchParams(location.search).get('t'),start=performance.now();
+function draw(now){
+ const scale=Math.min(3840/innerWidth,1080/innerHeight,Math.max(devicePixelRatio,1440/innerWidth));
+ const w=Math.max(1,Math.round(innerWidth*scale)),h=Math.max(1,Math.round(innerHeight*scale));
+ if(canvas.width!==w||canvas.height!==h||!canvas.dataset.ready){
+  canvas.width=w;canvas.height=h;canvas.dataset.ready=1;gl.viewport(0,0,w,h);
+  gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+ }
+ gl.uniform2f(size,w,h);gl.uniform1f(time,fixed===null?(now-start)/1000:Number(fixed));
+ for(const pass of [1,2]){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,pass===1?fb:null);gl.bindTexture(gl.TEXTURE_2D,pass===1?null:tex);
+  gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.uniform1i(stage,0);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.DEPTH_TEST);gl.clearDepth(pass===1?0:1);gl.depthFunc(pass===1?gl.GREATER:gl.LESS);gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.uniform1i(stage,pass);gl.drawElements(gl.TRIANGLES,total,gl.UNSIGNED_INT,0);
+ }
+ gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.uniform1i(stage,3);
+ gl.drawElements(gl.TRIANGLES,indices.length-total,gl.UNSIGNED_INT,total*4);
+ if(fixed===null)requestAnimationFrame(draw);
+}
+if(fixed!==null)addEventListener('resize',()=>draw(start));
+draw(start);
+</script></html>
+

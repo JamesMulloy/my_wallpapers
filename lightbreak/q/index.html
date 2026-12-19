@@ -1,0 +1,324 @@
+﻿<!doctype html>
+<html><head><meta charset=utf-8><title>Aftershock</title>
+<style>html,body,canvas{margin:0;width:100%;height:100%;display:block;background:#040611;overflow:hidden}</style></head>
+<body><canvas></canvas><script>
+'use strict';
+const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:true});
+const program=(v,f)=>{
+  const p=gl.createProgram();
+  for(let [type,s] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){
+    const a=gl.createShader(type);gl.shaderSource(a,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(a);
+    if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));
+    gl.attachShader(p,a)
+  }
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  return p
+};
+const tri=`out vec2 uv;
+void main(){uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);gl_Position=vec4(uv*2.-1.,0.,1.);}`;
+const lib=`
+uniform float clock;
+float h(vec2 p){
+  vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+  vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);
+}
+float glow(vec2 q){return exp(-dot(q,q));}
+vec3 air(vec2 p) {
+  vec2 q=p-vec2(748,304);q.y+=q.x*.295;
+  float k=glow(q/vec2(567,113)),r=glow((q-vec2(331,67))/vec2(700,281));
+  float n=noise(q*vec2(.004,.011))*.7+noise(q*.005)*.3;
+  return vec3(.00028,.00043,.0015)+
+    vec3(.0007,.0078,.024)*r*(.55+n)+
+    vec3(.011,.062,.16)*k*(.6+n*.83)+
+    vec3(.09,.205,.38)*glow(q/vec2(137,65))+
+    vec3(.012,.003,.043)*glow((p-vec2(427,530))/vec2(471,250));
+}
+vec3 encode(vec3 c){
+  return sqrt(max(vec3(0.),(c*(1.85*c+.55))/(c*(1.85*c+1.22)+.88)));
+}`;
+const bg=program(tri,lib+`
+in vec2 uv;out vec4 color;
+void main(){color=vec4(encode(air(vec2(uv.x,1.-uv.y)*vec2(1920,540))),1.);}
+`);
+const crystal=program(`
+layout(location=0) in vec3 xyz; layout(location=1) in vec3 normal;
+uniform vec3 center;uniform mat3 rotation;
+out vec3 pos; flat out vec3 N;
+void main(){
+  pos=xyz;N=normal;
+  vec3 v=rotation*pos+center;
+  gl_Position=vec4(v.x/960.-1.,1.-v.y/270.,-v.z/2300.,1.);
+}`,lib+`
+in vec3 pos; flat in vec3 N;
+uniform vec3 center;
+uniform mat3 rotation;
+uniform vec4 walls[24];
+uniform int count;
+uniform float seed;
+uniform float size;
+out vec4 color;
+float box(float x,float w,float f){return 1.-smoothstep(w,w+f,abs(x));}
+vec3 light(vec3 d,vec3 p){
+  vec3 v=normalize(d+vec3((p.x-880.)*.00113,(p.y-270.)*.00115,p.z*.00015));
+  float a=dot(v,vec3(.365,.895,.258))+.052*sin(clock*.19);
+  float b=dot(v,vec3(.85,-.37,.40));
+  float c=dot(v,vec3(-.31,.42,.83));
+  float l=max(0.,.1-a);
+  float g=box(a+.57,.061,.016);
+  float x=box(a+.32,.006,.008);
+  vec3 col=vec3(.0015,.003,.008)+vec3(.023,.072,.162)*pow(l,4.);
+  col+=vec3(.32,.88,1.)*(g*(.14+1.85*pow(abs(b),2.))+
+      .38*box(a+.57,.059,.147)+x*1.41+box(a+.35,.0012,.003)*.8)*smoothstep(-.71,-.57,b);
+  col+=vec3(.006,.29,1.)*(.16*box(b-.39,.025,.22)+box(b-.53,.024,.014)*.64)*smoothstep(-.2,.51,c);
+  col+=vec3(1.,.77,.59)*(box(b+.31,.033,.036)*2.46+.12*box(b+.31,.13,.091)+
+   box(b+.42,.004,.005)*3.)*smoothstep(-.22,.31,a);
+  col+=vec3(1.,.22,.054)*box(a-.43,.025,.073)*smoothstep(.2,.78,b)*1.7;
+  col+=vec3(1.,.45,.24)*(2.75*box(c-.77,.039,.015)+box(c-.68,.002,.004))*smoothstep(-.74,-.42,b);
+  col+=vec3(.065,.009,.235)*max(0.,a)*max(0.,a);
+  col+=vec3(1.,.021,.081)*(.93*box(c+.43,.057,.04)+.33*box(c+.43,.064,.23)+1.5*box(c+.34,.005,.004))*smoothstep(-.9,.0,b);
+  col+=vec3(1.,.31,.043)*(.55*box(a-.237,.043,.09)+1.45*box(a-.23,.013,.012))*smoothstep(-.52,-.14,c);
+  col+=vec3(.013,.47,1.)*(.39*box(a-.03,.02,.06)+1.2*box(a-.01,.006,.006))*smoothstep(.1,.91,b);
+  col+=vec3(.84,.82,1.)*4.*(box(c+.66,.007,.003)+box(c+.691,.001,.0013))*smoothstep(-.5,.11,a);
+  if(d.z<-.1){
+    vec2 q=p.xy+d.xy*(-820.-p.z)/d.z;
+    col+=air(q)*1.44+vec3(1.93,2.82,3.4)*glow((q-vec2(740.,318.))/vec2(106,89));
+  }
+  return col;
+}
+float fresnel(float x){float y=1.-clamp(x,0.,1.);return .052+.948*y*y*y*y*y;}
+// Trace a central ray plus an angular differential for the two ends of the spectrum.
+vec3 spectrum(vec3 d,vec3 delta,vec3 p){
+  vec3 c=light(d,p);
+  vec3 l=light(normalize(d-delta),p);
+  vec3 r=light(normalize(d+delta),p);
+  return vec3(l.r*.91+c.r*.09,c.g*.84+.08*(l.g+r.g),r.b*.91+c.b*.09);
+}
+void main(){
+  vec3 eye=vec3(0,0,-1)*rotation;
+  if(dot(N,eye)>=0.)discard;
+  vec3 world=rotation*pos+center;
+  float rim=10000.;vec3 adjacent=N;
+  for(int j=0;j<24;j++){
+    if(j>=count)break;
+    vec4 f=walls[j];
+    float dist=f.w-dot(f.xyz,pos);
+    if(dist<rim&&dot(f.xyz,N)<.99996){rim=dist;adjacent=f.xyz;}
+  }
+  vec2 q=vec2(dot(pos,vec3(.61,.18,.37)),dot(pos,vec3(-.25,.81,.44)))+seed*145.;
+  float co=noise(q*.084),fine=noise(q*.77);
+  float chip=(co*co+fine*.27)*(1.-smoothstep(.0,.98,min(rim*.115,1.)));
+  vec3 normal=normalize(N+adjacent*(.91-.89*smoothstep(.04,.82+chip*.4,rim)));
+  vec3 tangent=normalize(cross(N,vec3(.7071,-.7071,.02)));
+  vec3 side=cross(tangent,N);
+  float ripple=length(q-seed*145.+size*vec2(.39,.72));
+  float score=sin(ripple*1.08+co*.3)+.5*sin(ripple*2.4);
+  normal=normalize(normal+(.0005*score+.0018*(co-.5)+chip*(fine-.5)*.057)*side+
+      (.0011*(fine-.5)+chip*(co-.5)*.039)*tangent);
+  float ring=sin(.27*ripple+noise(q*.12)*.63);
+  float crack=pow(max(0.,ring),15.)*smoothstep(.45,.82,noise(q*.026));
+  float swell=noise(q*.011);
+  normal=normalize(normal+side*(.023*(swell-.5)+.001*ring+.008*crack)
+      +tangent*(.021*(noise(q*.018)-.5)+.004*co));
+  vec3 d=refract(eye,normal,1./1.554);
+  vec3 dd=refract(eye,normal,1./1.633)-d;
+  vec3 p=pos;
+  float f=fresnel(-dot(eye,normal));
+  vec3 col=light(rotation*reflect(eye,normal),world)*f;
+  vec3 power=vec3(1.-f);
+  for(int bounce=0;bounce<7;bounce++){
+    float hit=1.e6;vec3 face=N;
+    for(int j=0;j<24;j++){
+      if(j>=count)break;
+      vec4 edge=walls[j];
+      float den=dot(edge.xyz,d);
+      float dt=(edge.w-dot(edge.xyz,p))/den;
+      if(den>.0001&&dt>.0001&&dt<hit){hit=dt;face=edge.xyz;}
+    }
+    if(hit>1.e5)break;
+    p+=hit*d;
+    power*=exp(-hit*vec3(.0037,.0022,.0013));
+    
+    vec3 outD=refract(d,-face,1.554);
+    if(dot(outD,outD)>.01){
+      float fr=fresnel(dot(outD,face));
+      vec3 delta=refract(normalize(d+dd),-face,1.633)-outD;
+      if(dot(delta,delta)>.12)delta=.08*(outD-face);
+      vec3 sun=spectrum(rotation*outD,rotation*delta,rotation*p+center);
+      col+=power*(1.-fr)*sun;
+      power*=fr;
+      if(power.b<.025)break;
+    }
+    d=reflect(d,face);dd=reflect(dd,face);
+  }
+  float edge=exp(-.05*rim);
+  float ridges=rim*.84+co*.7+4.*swell;
+  float feathers=pow(max(0.,sin(ridges)),38.)*edge;
+  float scuffs=smoothstep(.48,.95,noise(vec2(q.x*.026,q.y*2.3)));
+  col+=vec3(.8,.91,1.)*(feathers*scuffs*.33+edge*pow(fine,15.)*.19);
+  col+=power*vec3(.008,.023,.054)+(.012*crack)*vec3(.51,.84,1.);
+  float shine=box(rim,.15,.54);
+  col+=vec3(.71,.89,1.)*(shine*(.29+1.48*co*co)+chip*chip*.35)*(.37+min(1.2,length(col)));
+  color=vec4(encode(col),1.);
+}`);
+let state=98127;
+const rn=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
+const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0);
+const mul=(a,f)=>a.map(v=>v*f);
+const unit=a=>mul(a,1/Math.hypot(...a));
+const cross=([x,y,z],[a,b,c])=>[y*c-b*z,z*a-x*c,x*b-y*a];
+const shards=[];
+// Build an irregular convex solid from two cleaved outlines. Keep its planes for internal rays.
+function piece(z,thick,sx,sy,dx,dy,...xy){
+  const n=xy.length/2;
+  let x=0,y=0;
+  for(let i=0;i<xy.length;i+=2){x+=xy[i]/n;y+=xy[i+1]/n}
+  const a=[],b=[];
+  const size=Math.max(...xy.map((v,i)=>Math.abs(v-(i%2?y:x))));
+  const pinch=.71+.24*rn();
+  for(let i=0;i<n;i++){
+    let X=xy[2*i]-x,Y=xy[2*i+1]-y;
+    a.push([X,Y,X*sx+Y*sy+thick*.5]);
+    const s=pinch+rn()*.19;
+    b.push([X*s+dx,Y*s+dy,X*sx+Y*sy-thick*(.39+rn()*.31)]);
+  }
+  const points=a.concat(b);
+  let planes=[],verts=[];
+  for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++)for(let k=j+1;k<points.length;k++){
+    const pt=points[i];
+    let N=unit(cross(sub(points[j],pt),sub(points[k],pt)));
+    if(!Number.isFinite(N[0]))continue;
+    if(dot(N,pt)<0)N=mul(N,-1);
+    let D=dot(N,pt);
+    const ds=points.map(q=>dot(N,q)-D);
+    if(Math.max(...ds)>.00002||planes.some(p=>dot(N,p)>.99999999))continue;
+    planes.push([...N,D]);
+    const face=points.filter((_,idx)=>ds[idx]>-.00002);
+    let mid=pt.map((_,l)=>face.reduce((s,v)=>s+v[l]/face.length,0));
+    const u=unit(sub(pt,mid)),v=cross(N,u);
+    const angle=p=>Math.atan2(dot(v,sub(p,mid)),dot(u,sub(p,mid)));
+    face.sort((a,b)=>angle(a)-angle(b));
+    for(let f=2;f<face.length;f++)verts.push(...face[0],...N,...face[f-1],...N,...face[f],...N);
+  }
+  if(!planes.length||planes.length>24)return;
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+  shards.push({buf,num:verts.length/6,planes:new Float32Array(planes.flat()),x,y,z,size,seed:rn(),speed:rn(),phase:rn()*6.28});
+}
+piece(33,139,.03,-.57,-35,-19, 102,581,305,368,421,331,635,348,393,508,247,615);
+piece(94,87,.16,.6,15,29, 398,252,450,152,512,140,651,302,581,300);
+piece(-88,95,.29,-.56,-29,20, 218,152,314,127,452,286,353,265);
+piece(-30,49,-.20,.36,-9,-17, 59,314,242,262,318,303,207,338);
+piece(28,87,.1,-.63,43,-28, 590,-65,681,38,694,247,656,226,563,43);
+piece(-50,44,.22,.23,12,14, 752,52,829,88,735,250,723,146);
+piece(14,85,.062,.65,16,41, 807,252,1069,61,1297,-26,1485,-55,1331,65,994,216);
+piece(31,60,-.14,-.34,15,8, 846,292,1168,196,1296,205,1234,264,992,309);
+piece(108,46,.18,.39,45,9, 1334,152,1529,35,1608,42,1505,124);
+piece(-44,34,-.23,.23,25,4, 1419,211,1703,131,1582,188,1490,219);
+piece(25,151,-.24,.43,-52,-10, 812,348,1049,347,1248,432,1179,530,1069,537);
+piece(-58,51,.11,.62,34,-16, 1162,313,1370,278,1502,332,1376,365);
+piece(167,49,.25,-.47,11,27, 695,374,884,517,822,640,690,535);
+piece(-63,45,.42,.11,-23,34, 629,383,616,497,538,536,522,476);
+piece(81,64,.34,.28,-16,10, 703,253,759,296,721,330,673,321);
+function splinter(x,y,z,len,w,theta){
+  const u=Math.cos(theta),v=Math.sin(theta);
+  const pt=(p,q)=>[x+len*u*p-w*v*q,y+len*v*p+w*u*q];
+  piece(z,w*(.4+.7*rn()),rn()*.66-.33,rn()-.5,(rn()-.5)*w,(rn()-.5)*w,
+    ...pt(-.52,0),...pt(rn()*.62-.32,-.38),...pt(.53,.02),...pt(.15+rn()*.24,.31+rn()*.46));
+}
+for(let i=0;i<565;i++){
+  let t=rn()*6.283, r=.092+rn()**1.2;
+  let x=735+r*Math.cos(t)*(Math.cos(t)<0?664:1010),y=320+r*Math.sin(t)*440-(x-735)*.24;
+  if(x<8||x>1890||y< -10||y>554)continue;
+  let len=2+rn()**5*78;
+  if(r<.22||r>1.03)len*=.52;
+  splinter(x,y,(rn()-.5)*794,len,len*(.14+rn()*.5),Math.atan2(y-320,x-735)+(rn()-.5)*1.5);
+}
+for(let i=0;i<47;i++){
+  let x=1330+rn()*483,y=172+rn()*235-(x-1330)*.39;
+  if(y<0||y>540)continue;
+  let len=(4+rn()**3*62)*(1.16-(x-1330)*.0012);
+  splinter(x,y,180-425*rn(),len,len*(.11+.41*rn()),-.42+(rn()-.5)*.91);
+}
+for(let i=0;i<114;i++){
+  let ang=rn()*6.283,r=rn()**1.7;
+  let x=735+400*r*Math.cos(ang),y=303+230*r*Math.sin(ang)-(x-735)*.29;
+  let len=1.3+rn()**3*7;
+  splinter(x,y,rn()*489-180,len,len*(.25+rn()*.54),ang+rn()-.5);
+}
+const finish=program(tri,lib+`
+uniform sampler2D raw;
+in vec2 uv;
+out vec4 color;
+void main(){
+  vec2 stepUV=1./vec2(textureSize(raw,0));
+  vec3 c=texture(raw,uv).rgb;
+  vec3 down=texture(raw,uv-vec2(0,stepUV.y)).rgb,up=texture(raw,uv+vec2(0,stepUV.y)).rgb;
+  vec3 left=texture(raw,uv-vec2(stepUV.x,0)).rgb,right=texture(raw,uv+vec2(stepUV.x,0)).rgb;
+  vec3 luma=vec3(.25,.55,.2);
+  vec2 vG=vec2(dot(up-down,luma),dot(left-right,luma));
+  if(length(vG)>.084){
+    vec2 t=normalize(vG)*stepUV;
+    c=mix(c,.5*(texture(raw,uv+.71*t).rgb+texture(raw,uv-.71*t).rgb),.8);
+    c=mix(c,.25*(left+right+up+down),.2);
+  }
+  vec3 bloom=vec3(0.);
+  vec2 stepSize=1./vec2(1920.,540.);
+  vec2 v=vec2(.89,.46);
+  for(int i=0;i<16;i++){
+    float j=(float(i)+.55)/16.;
+    vec3 q=texture(raw,uv+stepSize*v*(j*j*23.)).rgb;
+    bloom+=max(vec3(0.),q-.58)*(.75-.38*j);
+    v=mat2(-.7374,.6755,-.6755,-.7374)*v;
+  }
+  c+=bloom*.164;
+  c+=.016*(h(gl_FragCoord.xy)-.5);
+  color=vec4(c,1.);
+}`);
+const fb=gl.createFramebuffer(),tex=gl.createTexture(),dep=gl.createRenderbuffer();
+gl.bindTexture(gl.TEXTURE_2D,tex);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+function resize(){
+  let w=canvas.width=Math.round(innerWidth*devicePixelRatio),h=canvas.height=Math.round(innerHeight*devicePixelRatio);
+  gl.viewport(0,0,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,dep);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,dep);
+}
+let [clock,center,rotation,walls,count,size,seed]=['clock','center','rotation','walls[0]','count','size','seed'].map(k=>gl.getUniformLocation(crystal,k));
+const start=performance.now(),fixed=new URLSearchParams(location.search).get('t');
+function draw(){
+  let t=fixed===null?(performance.now()-start)*.001:+fixed;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.disable(gl.DEPTH_TEST);gl.useProgram(bg);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.useProgram(crystal);
+  gl.uniform1f(clock,t);
+  gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);
+  for(const s of shards){
+    let wave=(t-4)*(.085+s.speed*.103);
+    let sway=Math.sin(wave+s.phase)-Math.sin(s.phase);
+    let k=Math.min(1,20/s.size);
+    let a=.056*sway*(.82+k*1.7),b=(.057+.12*k)*Math.sin(wave),c=(.012+.092*k)*sway;
+    let x=Math.cos(a),y=Math.cos(b),z=Math.cos(c),u=Math.sin(a),v=Math.sin(b),w=Math.sin(c);
+    gl.uniformMatrix3fv(rotation,false,[z*y,w*y,-v,z*v*u-w*x,w*v*u+z*x,y*u,z*v*x+w*u,w*v*x-z*u,y*x]);
+    let push=(.012+.011*k)*Math.sin((t-4)*.166);
+    gl.uniform3f(center,s.x+(s.x-735)*push+sway*4,s.y+(s.y-320)*push+Math.sin(wave)*4,s.z);
+    gl.uniform4fv(walls,s.planes);gl.uniform1i(count,s.planes.length/4);
+    gl.uniform1f(size,s.size);gl.uniform1f(seed,s.seed);
+    gl.bindBuffer(gl.ARRAY_BUFFER,s.buf);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+    gl.drawArrays(gl.TRIANGLES,0,s.num);
+  }
+  gl.disableVertexAttribArray(0);gl.disableVertexAttribArray(1);
+  gl.disable(gl.DEPTH_TEST);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(finish);gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function animate(){draw();if(fixed===null)requestAnimationFrame(animate)}
+resize();animate();addEventListener('resize',()=>{resize();draw()});
+</script></body></html>

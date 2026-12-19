@@ -1,0 +1,420 @@
+﻿<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><title>Fault Light</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{margin:0}html,body,canvas{display:block;width:100%;height:100%;overflow:hidden;background:#07090f}
+</style></head><body>
+<canvas></canvas>
+<script>
+"use strict";
+const canvas=document.querySelector('canvas'), gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false});
+const freeze=new URL(location.href).searchParams.get('t');
+const planes=[],ranges=[];
+function cut(cx, cz, angle, depth, profile, facets=[], breakAt=-1) {
+  let first=planes.length/4;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  function plane(x,y,z,d) {
+    let L=Math.hypot(x,y,z);
+    let a=(c*x+s*z)/L,b=y/L,k=(c*z-s*x)/L;
+    planes.push(a,b,k,d/L+cx*a+cz*k);
+  }
+  profile.forEach(([x,y],i)=>{
+    const [u,v]=profile[(i+1)%profile.length];
+    plane(v-y,x-u,0,(v-y)*x+(x-u)*y);
+  });
+  plane(0,0,1,depth/2);
+  plane(0,0,-1,depth/2);
+  facets.forEach(v=>plane(...v));
+  ranges.push(first,planes.length/4,breakAt<0?-1:first+breakAt,0);
+}
+// The standing arch.
+const A=[-.893,-.065,-.31];
+cut(...A,.39,[[-.753,0],[-.362,0],[-.026,.626],[-.175,.626]],
+ [[-1,1,1,.933],[1,-.54,1,-.182],[.08,.65,-1,.532],[0,-1,1,.178],[-.12,-.018,1,.242]],1);
+
+cut(...A,.385,[[-.338,0],[.10,0],[.44,.356],[.103,.657],[.002,.645]],
+ [[.25,.59,1,.56],[.72,-.71,1,.202],[-.18,.12,-1,.263],[.06,-1,1,.169],[.186,.024,1,.208]],4);
+cut(...A,.37,[[.105,0],[.287,0],[.839,.092],[.445,.352]],
+ [[.02,-1,1,.175],[.51,.85,1,.667],[.8,-.21,1,.762]],-1);
+// The fallen span.
+const B=[.965,-.03,.50];
+cut(...B,.388,[[-.84,.094],[-.494,0],[-.189,0],[.063,.437],[-.017,.419]],
+ [[-.35,.87,1,.543],[-.15,-1,1,.253],[.61,-.44,1,.022],[-.113,.014,1,.224]],2);
+cut(...B,.386,[[-.174,0],[.179,0],[.554,.538],[.082,.445]],
+ [[.38,.77,1,.731],[-.4,.22,-1,.246],[.11,-1,1,.188],[.37,-.24,1,.237],[.051,-.104,1,.193]],3);
+cut(...B,.30,[[.292,0],[.75,0],[.586,.51],[.573,.529]],
+ [[1,.16,1,.825],[-.08,-1,1,.076],[.13,.59,-1,.487]]);
+// The small pieces sit just forward of the foot of each fault.
+const fragments = [
+  [-1.354,.090,.64,.085,.025,.052],[-1.321,.135,-.21,.046,.013,.029],
+  [-1.279,.072,.13,.032,.048,.041],[-1.397,.116,-.23,.022,.008,.023],
+  [-1.177,.209,-.42,.045,.011,.028],[-1.253,.215,.92,.016,.007,.014],
+  [.984,.294,.16,.072,.031,.057],[.916,.358,-.61,.052,.014,.028],
+  [.873,.413,-.35,.029,.007,.019],[1.064,.366,.76,.054,.013,.023],
+  [.953,.323,.95,.014,.009,.012],[.826,.412,.14,.009,.004,.01]
+];
+for(const [x,z,r,w,h,d] of fragments){
+  cut(x,z,r,d,[[-.48*w,0],[.53*w,0],[.26*w,h]],
+      [[.68,.54,1,d*.41+w*.13],[-.3,.35,-1,d*.47]]);
+}
+const vertex=`#version 300 es
+out vec2 uv;
+void main(){
+  vec2 p=vec2(gl_VertexID==1?2:0,gl_VertexID==2?2:0);
+  uv=p;
+  gl_Position=vec4(p*2.-1.,0,1);
+}`;
+const head=`#version 300 es
+precision highp float;
+precision highp int;
+in vec2 uv;
+out vec4 frag;
+uniform vec2 res;
+uniform float time;
+float sq(float a){return a*a;}
+float bell(float a){return exp2(-a*a);}
+float sat(float a){return clamp(a,0.,1.);}
+float hash(vec2 p){
+  vec3 p3=fract(p.xyx*vec3(.1031,.1030,.0973));
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+}
+float noise(vec2 p){
+  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+`;
+const scene=head+`
+const int bodies=${ranges.length/4};
+uniform vec4 shape[${planes.length/4}];
+uniform ivec4 slices[bodies];
+const vec3 ice=vec3(.32,.78,1.);
+const vec3 sun=vec3(1.,.36,.115);
+const vec3 pearl=vec3(1.,.82,.58);
+const vec3 ink=vec3(.001,.002,.005);
+float beat,drift;
+float band(float x,float size,float blur){
+  return 1.-smoothstep(size-blur,size+blur,abs(x));
+}
+vec3 spectrum(float x){
+  return vec3(bell((x-.68)*4.5)+.35*bell((x-.06)*8.),bell((x-.46)*5.3),bell((x-.24)*5.2));
+}
+// Directional luminaires surrounding the dark stage.
+vec3 studio(vec3 r,vec3 p){
+  float a=r.x+.16*p.x+.13*r.z+.115*drift;
+  float b=r.y+.2*p.y-.12*r.x+.074*beat;
+  vec3 env=ink+vec3(.016,.041,.067)*sq(1.-abs(r.y));
+  float t=a+.39*b;
+  float k=b-.18*r.z;
+  env+=vec3(.17,.32,.51)*bell((b-.37)*4.)*bell((a+.46)*2.);
+  env+=sun*.62*bell((t-.73)*4.)*bell((k-.23)*3.);
+  env+=vec3(.32,.64,.96)*(.23+1.4*sat(k+.24))*band(t+.52,.24,.063)*band(k-.46,.53,.014);
+  env+=vec3(1.,.69,.42)*band(a-.665,.135,.01)*band(k-.29,.46,.082)*(.6+2.*bell((k-.43)*6.));
+  env+=vec3(.58,.78,1.)*band(k-.808,.055,.012)*band(a+.14,.56,.02)*3.;
+  env+=ice*(4.*bell((t+.84)*85.)+.75*bell((t+.85)*14.));
+  env+=pearl*band(t-.11,.012,.009)*band(k-.32,.6,.055)*6.;
+  env+=vec3(.75,.55,1.)*band(k-.285,.007,.005)*band(a+.23,.47,.04)*1.24;
+    float ribbon=b-.55*a+.25*r.z;
+  env+=band(ribbon-.315,.025,.012)*band(k-.06,.28,.14)*vec3(1.4,.62,.18);
+  env+=band(ribbon-.265,.003,.003)*band(k-.06,.32,.1)*pearl*2.;
+    float slit=a+.41*b+.365-.047*beat;
+  float intensity=bell((k-.43)*9.)*smoothstep(.6,.9,-r.z);
+  float u=slit*16.;
+  env+=intensity*(1.75*spectrum(.61-u)*band(u-.13,.47,.49)+
+     .59*pearl*bell((u+.197)*3.7)+ice*.13*bell(u*1.4));
+  return env;
+}
+vec3 horizon(vec3 r,vec3 p){
+  float x=p.x+6.*r.x+.21*drift,y=p.y+6.*r.y;
+  float f=bell((x+1.32)*.95),g=bell((x-1.29)*.91);
+  return ink+vec3(.024,.043,.077)*bell((y-.32)*1.16)
+    +vec3(.22,.45,.65)*f*bell((y-.24)*1.6)
+    +vec3(.57,.37,.31)*g*bell((y-.08)*1.74);
+}
+vec3 ground(vec3 p){
+  float x=p.x,z=p.z;
+    float side=sign(x);
+  float c=x<0.?.952:.878,s=x<0.?-.305:.479;
+  vec2 groundPos=vec2(x-(x<0.?-.893:.965),z+(x<0.?.065:.03));
+  float a=dot(vec2(c,-s),groundPos),b=dot(vec2(s,c),groundPos);
+  float u=a+(x<0.?.35:.18);
+  float mask=band(a+(x<0.?.226:-.132),x<0.?.53:.62,.07)*band(b,.207,.084);
+  float base=band(a+(x<0.?.226:-.132),x<0.?.53:.62,.02)*band(b,.196,.025);
+  float v=x-.10*z;
+  float l=x+.12*z;
+  
+  vec3 light=ice*.013*bell((v+.94)*3.)+sun*.008*bell((l-.96)*3.);
+  light+=vec3(.04,.085,.13)*bell((x+.78)*1.54)*bell((z+.79)*1.22);
+  light+=vec3(.11,.049,.026)*bell((x-1.04)*1.53)*bell((z+.68)*1.35);
+  float f=u/(.075+abs(b)*.39);
+  float q=f+.09*beat+.11*sin(b*4.);
+  float strip=b-.27-.12*a;
+  vec3 gold=vec3(1.,.33,.052);
+  vec3 color=mix(ice,gold,.5+.32*side);
+  light+=smoothstep(.09,.44,abs(x))*bell(b*2.04)*(
+    .73*spectrum((q+.92)*3.)*band(q+.76,.166,.11)+
+    color*.84*bell((q+.31)*19.)+pearl*.47*bell((q+.16)*14.)
+    +gold*.58*band(q+.41,.066,.052)*bell((b-.18)*4.));
+  light+=bell(strip*23.)*bell((a+.04)*2.5)*color*.18;
+  light+=bell((strip-.005)*133.)*band(a+.08,.35,.04)*color*.44;
+  light+=vec3(.025,.06,.11)*bell(z*2.15)*bell((x+.98)*1.16);
+  light+=vec3(.11,.052,.026)*bell(z*2.03)*bell((x-.90)*1.36);
+  light+=bell((b-.24)*3.1)*bell(u*10.)*gold*.8;
+  return ink+light*(1.-.86*mask)*(1.-.98*base)*bell(z*.87);
+}
+vec3 background(vec3 p,vec3 r){
+  vec3 sky=horizon(r,p)*.21;
+  if(r.y>0.)return mix(sky,studio(r,p),smoothstep(.025,.18,r.y));
+  float d=-p.y/r.y;
+  vec3 g=p+r*d;
+  if(d>10.)return sky;
+  return ground(g)+mix(studio(vec3(r.x,-r.y,r.z),g),sky,smoothstep(-.31,-.025,r.y))*.37;
+}
+struct Hit{float d;int obj;int face;};
+Hit intersectScene(vec3 o,vec3 r,float lim,int skip){
+  Hit hit=Hit(lim,-1,-1);
+    float zNear=(.49-o.z)/r.z;
+  float zFar=(.035-o.z)/r.z;
+  float low=o.y+r.y*zNear;
+  float high=o.y+r.y*zFar;
+  bool maySeeDebris=min(low,high)<.06 && max(low,high)>-.01;
+  float xx=o.x+r.x*(zNear+zFar)*.5;
+  maySeeDebris=maySeeDebris && (abs(xx+1.28)<.26||abs(xx-.965)<.24);
+  for(int i=0;i<bodies;i++){
+    if(i==6 && !maySeeDebris)break;
+    if(i==skip)continue;
+    int face=-1;
+    float lo=.00005, hi=hit.d;
+    ivec4 range=slices[i];
+    for(int j=range.x;j<range.y;j++){
+      vec4 pl=shape[j];
+      float u=dot(pl.xyz,r);
+      float t=(pl.w-dot(pl.xyz,o))/u;
+      if(u<0.){if(t>lo){lo=t;face=j;}}
+      else hi=min(hi,t);
+      if(lo>=hi)break;
+    }
+    if(face>=0 && lo<hi)hit=Hit(lo,i,face);
+  }
+  return hit;
+}
+Hit exitGlass(vec3 o,vec3 r,int obj,int skip){
+  float depth=30.;int face=skip;
+  ivec4 range=slices[obj];
+  for(int j=range.x;j<range.y;j++){
+    vec4 pl=shape[j];
+    float u=dot(pl.xyz,r);
+    float t=(pl.w-dot(pl.xyz,o))/u;
+    if(j!=skip && u>0. && t<depth){depth=t;face=j;}
+  }
+  return Hit(depth,obj,face);
+}
+vec3 broken(vec3 p){
+  vec2 u=vec2(p.y*1.15,p.z+.273*p.x);
+    float n=noise(u*34.)+.51*noise(u*79.)+.27*noise(u*321.);
+  vec2 grain=vec2(u.x+u.y*.36,u.y-u.x*.41);
+  n+=.41*noise(grain*vec2(890.,64.))-.19;
+  float f=.21+.66*noise(u*11.+.3*beat);
+  return vec3((n-.92)*.52,(f-.5)*.66,n*f);
+}
+vec3 normalAt(vec3 p,Hit hit,out float bevel,out vec3 fleck){
+  ivec4 range=slices[hit.obj];
+  float edge=100.;vec3 other=vec3(0.);
+  for(int j=range.x;j<range.y;j++){
+    vec4 pl=shape[j];float d=pl.w-dot(pl.xyz,p);
+    if(j!=hit.face && d<edge){edge=d;other=pl.xyz;}
+  }
+  vec3 n=shape[hit.face].xyz;
+  fleck=vec3(0.);
+  if(hit.face==range.z){
+    vec3 b=broken(p);
+    n=normalize(n+.034*vec3(b.xy,b.x-b.y*.4));
+    fleck=vec3(.93,.26,.025)*sq(b.z)*(.104+1.54*bell((p.y-.23-.17*beat)*8.));
+    float ripple=p.y+.14*p.z-.47*p.x;
+    float rift=sin(147.*ripple+12.2*b.x+.91*sin(412.*p.z));
+    fleck+=vec3(1.,.65,.275)*bell(rift*4.1)*(.03+sq(b.z)*.92);
+  }else if(range.z>=0){
+    vec4 pl=shape[range.z];
+    float dist=pl.w-dot(p,pl.xyz);
+    if(dist<.14){
+      vec3 b=broken(p);
+      float glow=bell((p.y-.12-.18*beat)*5.);
+      float edge=exp(-dist*84.);
+      fleck=vec3(1.,.225,.025)*(.19+1.9*glow)*(
+         edge*(.45+b.z)+1.3*bell((dist-.003)*802.)+
+         .31*bell((dist-.017-.026*b.x)*357.)*b.z);
+      float ridge=dist-.023-.016*b.x-.006*sin(58.*p.y);
+      fleck+=vec3(1.,.72,.51)*(.32+.6*glow)*
+        (bell(ridge*1440.)+bell((ridge+.002)*2222.))*b.z;
+    }
+  }
+  bevel=1.-smoothstep(.0002,.0025,edge);
+  return normalize(mix(n,other,.52*bevel));
+}
+float fresnel(vec3 n,vec3 r){
+  float a=1.-abs(dot(n,r));
+  return .046+.954*a*a*a*a*a;
+}
+vec3 glass(vec3 p,vec3 r,Hit hit,float ior){
+  vec3 fleck;
+  float bevel;
+  vec3 n=normalAt(p,hit,bevel,fleck);
+  float ff=fresnel(n,r);
+  vec3 spec=studio(reflect(r,n),p);
+    vec3 total=spec*(ff+.29*bevel)+fleck;
+  float glint=p.x+.69*p.y-.21*drift;
+  float spark=bell((glint+.45)*20.)+bell((glint-1.62)*15.)+bell((glint+.82)*25.);
+  total+=bevel*bevel*vec3(.84,.93,1.)*(.11+spark*3.9);
+  if(hit.obj>=6)total+=.42*bevel*pearl+vec3(.25,.103,.014)*(.25+p.y*41.);
+  vec3 power=vec3(1.-ff);
+  r=refract(r,n,1./ior);
+  for(int i=0;i<7;i++){
+    hit=exitGlass(p,r,hit.obj,hit.face);
+    p+=r*hit.d;
+    n=-normalAt(p,hit,bevel,fleck);
+    power*=exp(-hit.d*vec3(2.12,1.36,1.12));
+    total+=power*fleck;
+    vec3 next=refract(r,n,ior);
+    if(dot(next,next)>.1){
+      ff=fresnel(n,r);
+      vec3 env=background(p,next);
+      total+=power*(1.-ff)*env;
+      if(i>0 || ff<.09)break;
+      power*=ff;
+    }
+    r=reflect(r,n);
+  }
+  return total;
+}
+vec3 illuminate(vec3 p,vec3 d,Hit hit){
+  vec3 c=vec3(0.);
+  const vec3 ior=vec3(1.499,1.516,1.538);
+  for(int k=0;k<3;k++) c[k]=glass(p,d,hit,ior[k])[k];
+  return c;
+}
+void main(){
+  vec2 xy=(uv-.5)*vec2(res.x/res.y,1.)*max(1.,(32./9.)*res.y/res.x);
+  beat=sin(.327*time-.51);drift=sin(.21*time-.63);
+  vec3 o=vec3(.21*drift,1.31+.043*beat,5.82);
+  vec3 f=normalize(vec3(0,.27,0)-o);
+  vec3 x=normalize(cross(f,vec3(0,1,0)));
+  vec3 y=cross(x,f);
+  vec3 d=normalize(f*5.84+x*xy.x+y*xy.y);
+  if(d.y>=-.0001){frag=vec4(.063,.076,.099,0.);return;}
+  float floorD=-o.y/d.y;
+  Hit hit=intersectScene(o,d,floorD,-1);
+  float softness=0.;vec3 c;
+  if(hit.obj>=0){
+    c=illuminate(o+d*hit.d,d,hit);
+  }else{
+    vec3 p=o+d*floorD;
+    vec3 dr=vec3(d.x,-d.y,d.z);
+    vec3 sky=vec3(.001,.002,.005)+horizon(dr,p)*.045;
+    vec3 mirror=sky; softness=.217*sat((p.z+.14)*2.);
+    if(abs(p.z)<1.8){
+      Hit reflected=intersectScene(p,dr,4.,-1);
+      if(reflected.obj>=0){
+        softness=sat(reflected.d*1.8);mirror=mix(glass(p+dr*reflected.d,dr,reflected,1.516),sky,smoothstep(.1,2.4,reflected.d));
+      }
+    }
+    c=ground(p)+mirror*(.54-.475*smoothstep(.025,.83,p.z));
+  }
+  frag=vec4(pow(c*.125,vec3(.38))+(hash(gl_FragCoord.xy)-.5)/255.,softness);
+}
+`;
+const bloom=head+`
+uniform sampler2D img;
+void main(){
+ vec3 sum=vec3(0.);
+ for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){
+   vec3 t=texture(img,uv+vec2(x,y)/res*.21).rgb;
+   sum+=max(pow(t,vec3(2.63158))-vec3(.067),vec3(0.));
+ }
+ frag=vec4(sqrt(sum*.04),1.);
+}`;
+const combine=head+`
+uniform sampler2D img,glow;
+void main(){
+ vec3 g=vec3(0.);
+ vec2 stepUV=8./res;
+ for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++){
+   vec2 pt=vec2(x,y);
+   vec3 t=texture(glow,uv+pt*stepUV).rgb;
+   g+=t*t*exp2(-dot(pt,pt)*.37);
+ }
+  vec4 original=texture(img,uv);
+  vec3 source=original.rgb;
+ vec2 h=.84/res;
+ vec3 axisA=texture(img,uv+vec2(h.x,0)).rgb+texture(img,uv-vec2(h.x,0)).rgb;
+ vec3 axisB=texture(img,uv+vec2(0,h.y)).rgb+texture(img,uv-vec2(0,h.y)).rgb;
+ source=mix(source,(axisA+axisB)*.25,.47);
+ if(original.a>.01){
+   vec2 radius=vec2(2.5,9.6)*original.a/res;
+   float weight=1.;
+   for(int i=1;i<=14;i++){
+     float a=float(i)*2.40;
+     vec4 t=texture(img,uv+radius*sqrt(float(i)/14.)*vec2(sin(a),cos(a)));
+     if(t.a>0.){source+=t.rgb;weight++;}
+   }
+   source/=weight;
+ }
+ vec3 c=pow(source,vec3(2.63158))*8.+g*.22;
+ c*=.67-.49*dot(uv-.5,uv-.5);
+ c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
+  c=pow(c,vec3(.4545));
+ c=mix(c,vec3(dot(c,vec3(.25,.60,.15))),-.071);
+ frag=vec4(c+(hash(gl_FragCoord.xy)-.5)*.012,1.);
+}`;
+function compile(kind,src){
+ const sh=gl.createShader(kind);gl.shaderSource(sh,src);gl.compileShader(sh);
+ if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+ return sh;
+}
+function program(src){
+ const p=gl.createProgram();
+ gl.attachShader(p,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,src));gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ return p;
+}
+const view=program(scene),blur=program(bloom),output=program(combine);
+const loc=(p,key)=>gl.getUniformLocation(p,key);
+gl.useProgram(view);gl.uniform4fv(loc(view,'shape'),planes);gl.uniform4iv(loc(view,'slices'),ranges);
+gl.useProgram(output);gl.uniform1i(loc(output,'glow'),1);
+function surface(i){
+ const tex=gl.createTexture(),fb=gl.createFramebuffer();
+ gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+ return {tex,fb,i};
+}
+const main=surface(0),halo=surface(1);
+function resize(){
+ const dpr=Math.min(2,devicePixelRatio);
+ canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);
+ for(const s of [main,halo]){
+   let u=s===main?1:8;
+   s.width=Math.ceil(canvas.width/u);s.height=Math.ceil(canvas.height/u);
+   gl.activeTexture(gl.TEXTURE0+s.i);gl.bindTexture(gl.TEXTURE_2D,s.tex);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,s.width,s.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ }
+}
+function draw(p,s,sec){
+ gl.useProgram(p);gl.viewport(0,0,s.width,s.height);gl.bindFramebuffer(gl.FRAMEBUFFER,s.fb??null);
+ gl.uniform2f(loc(p,'res'),s.width,s.height);gl.uniform1f(loc(p,'time'),sec);
+ gl.drawArrays(gl.TRIANGLES,0,3);
+}
+const start=performance.now();
+function frame(){
+ const time=freeze===null?(performance.now()-start)*.001:Number(freeze);
+ draw(view,main,time);draw(blur,halo,time);draw(output,canvas,time);
+ if(freeze===null)requestAnimationFrame(frame);
+}
+addEventListener('resize',()=>{resize();if(freeze!==null)frame()});
+resize();frame();
+</script></body></html>
+
+
+
+

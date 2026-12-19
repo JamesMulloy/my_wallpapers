@@ -1,0 +1,23 @@
+{
+  "title": "Rupert’s Fuse",
+  "description": "An unbroken loop of prismatic glass. Two fractures race through its folds and a wave of heat fuses them back together. Designed for two side-by-side HD displays.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": ["Abstract", "Relaxing"],
+  "general": {
+    "supportsaudioprocessing": false,
+    "properties": {
+      "speed": {"order": 10, "type": "slider", "text": "Speed (%)", "min": 0, "max": 160, "value": 100, "fraction": false},
+      "light": {"order": 20, "type": "slider", "text": "Brightness (%)", "min": 30, "max": 125, "value": 100, "fraction": false},
+      "chroma": {"order": 30, "type": "slider", "text": "Color intensity (%)", "min": 0, "max": 130, "value": 100, "fraction": false},
+      "fractures": {"order": 40, "type": "bool", "text": "Fracture and heal", "value": true},
+      "quality": {"order": 50, "type": "combo", "text": "Resolution", "value": "medium", "options": [
+        {"label": "Economy (2 MP)", "value": "low"},
+        {"label": "Dual HD (4.2 MP)", "value": "medium"},
+        {"label": "4K (8.5 MP)", "value": "high"}
+      ]}
+    }
+  }
+}

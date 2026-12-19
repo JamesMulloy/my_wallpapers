@@ -1,0 +1,88 @@
+{
+  "title": "Tidal Limit",
+  "description": "A glass moon breaks above twilight dunes. Its two halves cast a spectrum across the sand. Designed for two side-by-side HD displays.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "contentrating": "Everyone",
+  "tags": [
+    "Abstract",
+    "Relaxing"
+  ],
+  "general": {
+    "supportsaudioprocessing": false,
+    "properties": {
+      "speed": {
+        "order": 10,
+        "type": "slider",
+        "text": "Speed (%)",
+        "min": 0,
+        "max": 160,
+        "value": 100,
+        "fraction": false
+      },
+      "light": {
+        "order": 20,
+        "type": "slider",
+        "text": "Brightness (%)",
+        "min": 30,
+        "max": 125,
+        "value": 100,
+        "fraction": false
+      },
+      "chroma": {
+        "order": 30,
+        "type": "slider",
+        "text": "Color intensity (%)",
+        "min": 0,
+        "max": 130,
+        "value": 100,
+        "fraction": false
+      },
+      "quality": {
+        "order": 40,
+        "type": "combo",
+        "text": "Resolution",
+        "value": "full",
+        "options": [
+          {
+            "label": "Economy · 1920 × 540",
+            "value": "low"
+          },
+          {
+            "label": "Balanced · 2880 × 810",
+            "value": "balanced"
+          },
+          {
+            "label": "Dual HD · 3840 × 1080",
+            "value": "full"
+          }
+        ]
+      },
+      "framerate": {
+        "order": 50,
+        "type": "combo",
+        "text": "Frame limit",
+        "value": "30",
+        "options": [
+          {
+            "label": "15 fps",
+            "value": "15"
+          },
+          {
+            "label": "24 fps",
+            "value": "24"
+          },
+          {
+            "label": "30 fps",
+            "value": "30"
+          },
+          {
+            "label": "60 fps",
+            "value": "60"
+          }
+        ]
+      }
+    }
+  }
+}

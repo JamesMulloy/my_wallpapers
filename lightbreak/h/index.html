@@ -1,0 +1,376 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heartwood</title>
+<style>*{margin:0}html,body,canvas{display:block;width:100%;height:100%;overflow:hidden;background:#030311}</style>
+<canvas></canvas>
+<script>
+'use strict';
+const canvas=document.querySelector("canvas"),gl=canvas.getContext("webgl2",{alpha:false,antialias:true});
+const shared=`#version 300 es
+precision highp float;
+uniform float t;
+uniform vec2 res;
+uniform highp int pass;
+float sq(float x){return x*x;}
+float g(float x){return exp(-x*x);}
+vec2 moveEnd(float s){
+ return vec2(.019*s*sin(.39*t+.2),.014*sin(.27*t+1.9*s));
+}
+float roll(float s){return .054*sin(t*.33+1.4*s);}
+mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+vec2 origin(float s){return vec2(.492,-.118)*s;}
+vec2 spark(float s){
+ return origin(s)+moveEnd(s)+rot(roll(s))*vec2(s*.065,0.);
+}
+vec2 splitPoint(){return mix(spark(-1.),spark(1.),.296)+vec2(.0,.031+.013*sin(.63*t));}
+`;
+const vert=shared+`
+layout(location=0) in vec3 vertex;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec4 data;
+layout(location=3) in vec4 attr;
+out vec3 P,N;
+out vec4 A,B;
+void main(){
+ A=data;B=attr;P=vertex;N=normal;
+ if(pass==0||pass==2){gl_Position=vec4(vertex.xy,.999,1.);return;}
+ float s=attr.x;
+ if(attr.y<3.5){
+  vec2 o=origin(s);
+  P.xy=o+moveEnd(s)+rot(roll(s))*(P.xy-o);
+  N.xy=rot(roll(s))*N.xy;
+ }else{
+  float key=attr.z;
+  float w=sin(.4*t+key*5.);
+  P.xy=rot(.14*w)*P.xy;
+  N.xy=rot(.14*w)*N.xy;
+  N.xz=rot(.16*sin(.43*t+key))*N.xz;
+  P.xy+=key==0.?splitPoint():vec2(attr.w,data.w)+vec2(.013*w,.023*sin(.32*t+key));
+ }
+ gl_Position=vec4(P.x*.5625,P.y*1.7,-P.z*.52,1.);
+}`;
+const frag=shared+`
+in vec3 P,N;
+in vec4 A,B;
+out vec4 pixel;
+float line(float u,float w,float blur){return 1.-smoothstep(w,w+blur,abs(u));}
+vec3 hue(float h){
+ vec3 c=.5+.5*cos(6.283185*(h+vec3(0.,.666667,.333333)));
+ return .011+.989*c*c;
+}
+float hash(vec2 p){
+ vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);
+ return fract((a.x+a.y)*a.z);
+}
+vec3 night(vec2 p){
+ float h=p.y+.104*sin(p.x*2.43);
+ vec3 c=vec3(.005,.006,.022);
+ c+=vec3(.054,.008,.15)*g((p.x+.74)*1.8)*g((h-.14)*3.8);
+ c+=vec3(.016,.052,.175)*g((p.x-.69)*1.75)*g((h+.117)*3.4);
+ c+=vec3(.094,.012,.065)*g((p.x+1.33)*2.6)*g((h+.12)*3.4);
+ c+=vec3(.002,.068,.073)*g((p.x-1.48)*2.5)*g((h-.2)*3.);
+ return c;
+}
+vec3 opticalRay(vec2 p){
+ vec2 a=spark(-1.),b=spark(1.),k=splitPoint();
+ float u=(p.x-a.x)/(k.x-a.x),v=(p.x-k.x)/(b.x-k.x);
+ float y=p.y-mix(a.y,k.y,u),z=p.y-mix(k.y,b.y,v);
+ float power=.83+.16*cos(.72*t);
+ float spread=.006+max(0.,v)*(.083+.016*sin(.59*t));
+ float q=z/spread;
+ vec3 flame=hue(.78-.395*(q+1.));
+ vec3 c=vec3(.63,.8,1.)*(.27*g(y*82.)+1.3*g(y*510.)+.084*g(y*31.))*smoothstep(-.03,.015,u)*(1.-smoothstep(.99,1.012,u));
+ float fan=line(q,.93,.12);
+ float caustic=.5+.5*cos(18.*q+.62*t);
+ vec3 rays=flame*(.52+.14*caustic+.38*pow(caustic,12.))*fan;
+ rays+=vec3(.21,.25,.43)*g(q*.87)+.44*flame*g((abs(q)-.95)*22.);
+ rays+=vec3(.5,.8,1.)*g((q-.09)*16.)*.4;
+ rays*=smoothstep(-.002,.018,v)*(1.-smoothstep(.985,1.009,v));
+ c+=rays*(1.05-.34*v);
+ vec2 d=p-k;
+ c+=vec3(.39,.71,1.)*(g(length(d)*24.)*.93+g(d.y*631.)*g(d.x*11.)*.82+g(length(d)*137.)*1.5);
+ for(int i=0;i<2;i++){
+   d=p-(i==0?a:b);
+   c+=vec3(.49,.69,1.)*(g(length(d)*19.)*.71+g(length(d)*73.)+g(d.y*495.)*g(d.x*15.)*.76);
+ }
+ return c*power;
+}
+void main(){
+ vec2 p=(gl_FragCoord.xy/res-.5)*vec2(3.55555556,2./1.7);
+ float grain=(hash(gl_FragCoord.xy)-.5)*.013;
+ if(pass==0){pixel=vec4(night(p)+grain,1.);return;}
+ if(pass==2){pixel=vec4(opticalRay(p),1.);return;}
+ float s=B.x,kind=B.y,f=B.z;
+ float u=A.x,v=A.y,d=A.z;
+ vec3 n=normalize(N);
+ vec3 eye=normalize(vec3(-p*.13,1.));
+ if(dot(n,eye)<0.)n=-n;
+ float incidence=dot(eye,n);
+ float fres=pow(1.-incidence,3.);
+ vec3 r=reflect(-eye,n);
+ vec3 tr=refract(-eye,n,.648);
+ vec3 a=normalize(vec3(.36+.14*sin(.32*t),.91,.28));
+ vec3 b=normalize(vec3(-.72,.42,.54+.16*cos(.28*t)));
+ float k=dot(a,r)+.104*p.y+.056*p.x;
+ float j=dot(b,r)-.093*p.x;
+ float h=.8+.14*s+.21*P.y+.095*sin(.4*t+p.x*2.7)+.3*p.x+.125*r.y;
+ vec3 jewel=hue(h);
+ vec3 ghost=hue(h+.185+.116*tr.x);
+ vec3 ice=vec3(.67,.87,1.);
+ float lightbox=line(k-.46,.13,.018)*(.53+.47*r.z);
+ float slit=line(k-.638,.008,.008)+.55*line(k-.677,.002,.006);
+ float crossbox=line(j+.23,.064,.012)*(.55+.45*r.y);
+ float reflected=line(j-.56,.022,.009)*(.7+.3*r.x);
+ float glow=g((k-.56)*3.);
+ vec3 c=night(p+.38*tr.xy)+vec3(.008,.009,.021);
+ float alpha=1.;
+ if(kind<.5){
+  // Long faces, with a second, displaced image of each internal light strip.
+  float edge=min(u,1.-u);
+  float px=max(fwidth(u),.00001);
+  float lip=line(edge,.0014,px*1.1);
+  float echo=line(edge-.024,.002,px+.003);
+  float L=d*3.04+u*1.8+f*1.32+.26*sin(t*.44+f);
+  float wave=.5+.5*sin(L+.62*sin(5.*d+f));
+  float clear=g((wave-.18)*3.);
+  float focus=.5+.5*cos(5.*d+u*2.3+f*2.1-.44*t);
+  float stripe=u-.5-.35*sin(3.5*d+f*.87+.27*sin(.31*t));
+  float image=line(stripe,.058,.012)*(1.-clear)+.24*line(stripe+.083,.007,.005);
+  c+=jewel*(.073+.71*wave*wave+.21*focus)+ghost*(.075+.32*focus*focus+.31*image);
+  c+=jewel*(.68*g(edge*8.)+.34*g(stripe*6.))*(.21+.79*wave);
+  c+=ghost*(.53*image+.23*g((j-.52)*5.));
+  c+=lightbox*(.19+.96*jewel)+crossbox*(.31*ice+.4*ghost);
+  c+=slit*(1.42+.8*ghost)+reflected*(.29+.61*jewel);
+  c+=fres*(.34+.61*ghost);
+  c+=lip*(.4+.72*wave+.42*jewel)+echo*(.16+.31*ghost);
+  c+=g((k-.63)*23.)*g((j+.23)*10.)*1.66;
+  float seam=line(v,0.,1.3*fwidth(v));
+  c+=seam*(.61+.78*ghost);
+  alpha=clamp(.42+.29*wave+.22*glow+.38*image+.7*fres+lip+slit+lightbox+crossbox+seam,.33,1.);
+  if(B.w<0.){alpha=1.;c*=.67;}
+ }else if(kind<1.5){
+  // The fracture is a fan of stepped facets cut into the octagonal sleeve.
+  float edge=min(u,1.-u),rim=min(v,1.-v);
+  float vein=line(edge,0.,1.04*fwidth(u));
+  float lip=line(rim,0.,1.16*fwidth(v));
+  float fire=.5+.5*sin(f*6.28+3.9*k+.44*t);
+  float caustic=g((v-.18-.27*fire)*7.);
+  vec3 cut=hue(h+.17*r.z+.14*cos(f*2.2)+.11);
+  c+=cut*(.105+.56*fire*fire+.43*glow+.37*caustic);
+  c+=ghost*(.086+.19*fire+.31*crossbox);
+  c+=ice*(.065+.14*abs(r.x)+.16*fire*fire);
+  c+=lightbox*(.13+.85*cut)+reflected*(.47+.83*ghost)+slit*1.29;
+  c+=lip*(.58+.55*fire+.46*cut)+vein*(.09+.16*fire);
+  c+=g((j+.26)*16.)*g((k-.53)*9.)*.9;
+  alpha=.86+.14*lip;
+ }else if(kind<2.5){
+  // Each folded step in the bore reflects a different part of the spectrum.
+  float layer=B.w;
+  float phase=.43*f+.72*layer+.24*t+s;
+  float fire=.5+.5*sin(phase+2.6*j);
+  vec3 col=hue(.81+.09*s+.15*sin(phase)+.15*cos(f*.78+layer*.37)+.08*layer);
+  float lip=line(min(v,1.-v),0.,1.22*fwidth(v));
+  float rib=line(min(u,1.-u),0.,.92*fwidth(u));
+  float bevel=line(v-.08,.045,.019)+.51*line(v-.897,.026,.02);
+  float swing=.5+.5*cos(phase+4.5*v+1.3*u);
+  c+=col*(.09+.64*fire+.34*swing+.41*bevel)+ghost*(.07+.23*swing);
+  c+=ice*(.03+.16*fire*fire+.055*layer)+lightbox*(.12+.55*col);
+  c+=lip*(.33+.74*fire)+rib*(.06+.26*swing)+slit*.84+bevel*.22*fire;
+  c*=.47+.53*smoothstep(.1,.74,v)+.25*bevel;
+ }else if(kind<3.5){
+  vec3 col=hue(.76+.157*s+.34*sin(.8*f+2.9*d)+.05*sin(t*.51));
+  float glint=.5+.5*sin(7.*d+f+.36*t);
+  c+=col*(.23+.8*glint)+ghost*.2;
+  c+=line(u,.035,.035)*(.52+.36*jewel)+line(u-1.,.01,.02)*.5;
+  c+=slit+reflected*.7;
+  alpha=.37+.41*glint;
+ }else{
+  float edge=min(1.-u-v,min(u,v));
+  float lip=line(edge,0.,.97*fwidth(edge));
+  vec3 col=hue(.75+.22*r.x+.17*r.y+.16*s+.11*sin(.5*t+f));
+  float fire=.5+.5*sin(3.3*k+4.1*j+.36*t);
+  c+=col*(.074+.62*fire)+ghost*.14+ice*(.038+.22*fire);
+  c+=lightbox*(.33+.62*col)+slit*1.26+reflected*.77;
+  c+=lip*(.29+.44*fire+.32*col)+fres*.32;
+  alpha=.59+.33*fire+.08*lip;
+ }
+ pixel=vec4(c+grain,alpha);
+}`;
+const program=gl.createProgram();
+for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]){
+ const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
+ if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+ gl.attachShader(program,shader);
+}
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const {cos,sin,PI,exp,abs,floor}=Math;
+const mix=(a,b,f)=>a+(b-a)*f;
+const sub=(a,b)=>a.map((x,i)=>x-b[i]);
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>{const r=Math.hypot(...a)||1;return a.map(x=>x/r)};
+const random=i=>{const h=sin(i*159.1+9.32)*43371.354;return h-floor(h)};
+const back=[],inside=[],front=[],cuts=[],shards=[];
+const corners=[[1,.48],[.57,1],[-.54,1],[-1,.49],[-1,-.48],[-.57,-1],[.54,-1],[1,-.49]];
+function section(q){
+ q=(q+80)%8;
+ const i=floor(q),a=corners[i],b=corners[(i+1)%8];
+ return [mix(a[0],b[0],q-i),mix(a[1],b[1],q-i)];
+}
+function point(s,d,q,r=1,bite=0,offset=0){
+ const [a,b]=section(q);
+ const angle=.46+offset+(s<0?2.66:-2.29)*d+.23*sin(4.65*d);
+ const size=(.255+.051*sin(3.26*d)+.018*sin(8.1*d))*r;
+ const y=size*(cos(angle)*a-sin(angle)*b),z=size*(sin(angle)*a+cos(angle)*b);
+ const axis=-s*(.118*cos(3.24*d)+.075*sin(5.7*d)-.033*sin(2.26*d));
+ return [s*(.492+d+.62*z)+.17*y+bite,axis+y,.81*z-.61*d+s*.29*bite];
+}
+function surface(list,points,uv,tag,normals){
+ for(const ids of [[0,1,2],[2,3,0]]){
+  const [a,b,c]=ids.map(i=>points[i]);
+  const n=unit(cross(sub(b,a),sub(c,a)));
+  for(const i of ids) list.push(...points[i],...(normals?normals[i]:n),...uv[i],...tag);
+ }
+}
+const uv=(x,y,z=0,w=0)=>[x,y,z,w];
+const quad=[uv(0,0),uv(1,0),uv(1,1),uv(0,1)];
+// A shared rupture profile makes the teeth on each rim correspond.
+const bins=40;
+const tears=[3,8,17,23,31,36];
+function broken(i,k){
+ i=(i+bins)%bins;
+ const tip=(random(i+2.2)-.5)*.103+.013*sin(i*1.54);
+ return tip*(1-k)+k*(1-k)*.088*(random(i*32+floor(k*10))-.5);
+}
+function lipPoint(s,i,k,sign){
+ const j=(i+bins)%bins;
+ const cut=tears.includes(j);
+ const q=i/5+(k===1?0:sin(k*10+j*4)*.066*k*(1-k)*4);
+ const gap=cut?.0042*(1-k):0;
+ return point(s,0,q+gap*sign,1-.438*k,broken(i,k)+sign*gap,.087*k);
+}
+function flank(s,i,d,sign){
+ const j=(i+bins)%bins,cut=tears.includes(j);
+ const fall=Math.max(0,1-d/(.14+.29*random(j)));
+ const zig=.063*fall*(.62*sin(d*61+j)+.38*sin(d*118+j*2))*Math.min(1,d*47);
+ const gap=cut?.0042*fall:0;
+ return point(s,d,i/5+sign*gap+zig,1,broken(i,0)*exp(-12*d)+sign*gap);
+}
+function normalAt(s,f,d,u){
+ const q=f+u;
+ const a=sub(point(s,d,f+1),point(s,d,f)),b=sub(point(s,d+.001,q),point(s,d-.001,q));
+ return unit(cross(a,b)).map(x=>x*s);
+}
+const depths=Array.from({length:153},(_,i)=>i<44?i*.006:.264+(i-44)*.014);
+for(const s of [-1,1]){
+ for(let i=0;i<bins;i++){
+  const f=floor(i/5),u=i%5/5,w=u+.2;
+  for(let k=1;k<depths.length;k++){
+   let d=depths[k-1],e=depths[k];if(d>.57&&i%5)continue;
+   let j=i+1,end=w;
+   if(d>.57){j=i+5;end=1;}
+   const n=[normalAt(s,f,d,u),normalAt(s,f,d,end),normalAt(s,f,e,end),normalAt(s,f,e,u)];
+   const facing=n.reduce((sum,x)=>sum+x[2],0)>0;
+   surface(facing?front:back,[flank(s,i,d,1),flank(s,j,d,-1),flank(s,j,e,-1),flank(s,i,e,1)],
+    [uv(u,d,d),uv(end,d,d),uv(end,e,e),uv(u,e,e)],[s,0,f,facing?1:-1],n);
+  }
+  const steps=[0,.105,.43,.76,1];
+  for(let k=1;k<steps.length;k++){
+   let a=steps[k-1],b=steps[k];
+   const p=[lipPoint(s,i,a,1),lipPoint(s,i+1,a,-1),lipPoint(s,i+1,b,-1),lipPoint(s,i,b,1)];
+   surface(cuts,p,[uv(0,a),uv(1,a),uv(1,b),uv(0,b)],[s,1,i*.173,0]);
+  }
+ }
+ // Deep clefts, including smaller splintering planes running into adjacent faces.
+ for(const i of tears){
+  for(let fork=0;fork<3;fork++){
+   const start=fork===0?0:.032+.034*fork;
+   const len=(.14+.29*random(i))*(fork===0?1:.4);
+   function plane(k,b){
+    const v=k/11,d=start+v*len;
+    let q=i/5+.048*sin(k*5.3+i)*sin(v*PI);
+    if(fork)q+=(fork===1?-.51:.37)*v;
+    const p=point(s,d,q,1.005-b*(1-v)*(.13+.12*random(i)),broken(i,0)*exp(-12*d)+b*.017*(1-v));
+    if(!fork&&!b)return flank(s,i,d,1);
+    return p;
+   }
+   for(let k=0;k<11;k++){
+    const p=[plane(k,0),plane(k+1,0),plane(k+1,1),plane(k,1)];
+    surface(cuts,p,quad,[s,1,i*.173+fork,1]);
+   }
+  }
+ }
+ // The broken sleeve reveals a spiral staircase of polished glass lamellae.
+ function bore(i,k){
+  const r=.562*Math.pow(.696,k);
+  const [x,y,z]=point(s,0,i,r,0,.087+s*.316*k);
+  return [x+.065*s*(1-r/.562),y,z-.049*(1-r/.562)];
+ }
+ for(let k=0;k<9;k++)for(let i=0;i<8;i++){
+  surface(cuts,[bore(i,k),bore(i+1,k),bore(i+1,k+1),bore(i,k+1)],quad,[s,2,i,k]);
+ }
+ for(let i=0;i<6;i++)for(let k=0;k<132;k++){
+  const a=k*.013,b=a+.013;
+  function strand(d,u){
+   const q=i*8/6+s*(.74+.78*sin(2.7*d))*d;
+   return point(s,d,q+.22*u,.48+.08*sin(i+4.1*d));
+  }
+  surface(inside,[strand(a,0),strand(a,1),strand(b,1),strand(b,0)],
+    [uv(0,0,a),uv(1,0,a),uv(1,1,b),uv(0,1,b)],[s,3,i,0]);
+ }
+}
+// Small cleaved prisms drift very near the missing wedges.
+function chip(x,y,length,width,angle,key){
+ const s=x<0?-1:1;
+ const pts=[[-1,0,0],[-.16,.76,-.13],[.39,.37,.52],[1,-.06,0],[-.13,-.5,.24],[.15,-.28,-.4]].map(([a,b,z])=>[
+  length*a*cos(angle)-width*b*sin(angle),length*a*sin(angle)+width*b*cos(angle),.24+width*z]);
+ const faces=[[0,1,2],[2,3,4],[0,2,4],[1,3,2],[0,5,1],[1,5,3],[4,3,5],[0,4,5]];
+ for(const ids of faces){
+  const [a,b,c]=ids.map(i=>pts[i]),n=unit(cross(sub(b,a),sub(c,a)));
+  ids.forEach((i,j)=>shards.push(...pts[i],...n,...uv(j===0?1:0,j===1?1:0,0,y),s,4,key,x));
+ }
+}
+chip(-.23,.08,.136,.086,-1.12,0);
+chip(-.31,.31,.093,.032,.89,1);
+chip(-.234,.245,.045,.012,1.27,2);
+chip(-.315,-.122,.097,.03,-.91,3);
+chip(-.19,-.185,.039,.011,-.69,4);
+chip(.263,.105,.15,.053,-.93,5);
+chip(.177,.14,.066,.021,-.61,6);
+chip(.332,-.31,.131,.029,1.04,7);
+chip(.233,-.28,.063,.012,.84,8);
+chip(.287,-.225,.037,.015,1.56,9);
+const screen=[-1,-1,3,-1,-1,3].flatMap((v,i,a)=>i%2?[]:[v,a[i+1],0,0,0,1,0,0,0,0,0,0,0,0]);
+const meshes=[screen,back,inside,front,cuts,shards];
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+const buffer=new Float32Array(meshes.reduce((sum,list)=>sum+list.length,0));
+let cursor=0;
+for(const list of meshes){
+ buffer.set(list,cursor);list.first=cursor/14;list.count=list.length/14;cursor+=list.length;list.length=0;
+}
+gl.bufferData(gl.ARRAY_BUFFER,buffer,gl.STATIC_DRAW);
+[3,3,4,4].forEach((size,i)=>{
+ gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,56,[0,12,24,40][i]);
+});
+const loc=name=>gl.getUniformLocation(program,name),time=loc("t"),res=loc("res"),pass=loc("pass");
+const fixed=new URLSearchParams(location.search).get("t"),start=performance.now();
+function draw(list){gl.drawArrays(gl.TRIANGLES,list.first,list.count);}
+function frame(now){
+ const ratio=Math.min(3840/innerWidth,1080/innerHeight,Math.max(devicePixelRatio,1440/innerWidth));
+ const w=Math.max(1,Math.round(innerWidth*ratio)),h=Math.max(1,Math.round(innerHeight*ratio));
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
+ gl.uniform1f(time,fixed===null?(now-start)*.001:Number(fixed));gl.uniform2f(res,w,h);
+ gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.uniform1i(pass,0);draw(screen);
+ gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+ gl.uniform1i(pass,1);for(const list of [back,inside,front,cuts,shards])draw(list);
+ gl.disable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE);gl.uniform1i(pass,2);draw(screen);
+ if(fixed===null)requestAnimationFrame(frame);
+}
+frame(start);
+if(fixed!==null)addEventListener("resize",()=>frame(start));
+</script>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0e10;color:#f5f4ef;font:15px/1.45 system-ui,sans-serif;color-scheme:dark}
+main{width:min(94%,2240px);margin:clamp(18px,4vh,55px) auto}
+header,.tools,.info,.controls,nav,h1{display:flex;align-items:center}
+header,.info{justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{letter-spacing:-.04em;font-size:22px;font-weight:550;gap:12px}
+h2{font-size:clamp(23px,2vw,38px);font-weight:480;letter-spacing:-.04em;line-height:1.25}
+p{margin-top:6px;color:#babbbf;text-wrap:pretty;max-width:74ch}
+button,a{cursor:pointer;font:inherit;color:inherit;border:0;background:transparent;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #a1e4f2;outline-offset:4px}
+.tools,.controls{gap:6px}
+.tools button,.controls button,.controls a{display:flex;gap:8px;align-items:center;justify-content:center;border-radius:7px;font-size:13px;padding:9px 12px;background:#1d1e22;color:#e4e4e5}
+.tools button:hover,.controls button:hover,.controls a:hover{background:#303137}
+.tools button[aria-pressed=true]{color:#b8f5e7;background:#19322e}
+.tools svg,.controls svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#theater{display:grid;place-items:center;margin:22px auto 0;background:#08090b}
+#theater:fullscreen{margin:0;width:100%;height:100%;cursor:none}
+#stage{width:100%;aspect-ratio:32/9;position:relative;overflow:hidden}
+#theater:fullscreen #stage{width:min(100vw,355.55556vh)}
+#stage::after{content:"";display:none;position:absolute;inset:0 auto 0 50%;width:clamp(4px,.55vw,13px);background:#070709;transform:translateX(-50%);box-shadow:0 0 1px #fff4}
+#stage.split::after{display:block}
+iframe,#still{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+#theater[data-side] #stage{width:50%;aspect-ratio:16/9}
+#theater[data-side] #stage::after{display:none}
+#theater[data-side] :is(iframe,#still){width:200%}
+#theater[data-side=right] :is(iframe,#still){left:-100%}
+#theater[data-side]:fullscreen #stage{width:min(100vw,177.77778vh)}
+#side{min-width:107px}
+button:disabled{cursor:default;opacity:.4}
+.info{margin:20px 0 30px}
+nav{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:clamp(8px,1.3vw,26px);border-top:1px solid #ffffff21;padding-top:24px}
+nav button{padding:0;text-align:left;color:#aaabb0;font-size:clamp(13px,1vw,18px)}
+nav img{width:100%;display:block;aspect-ratio:32/9;background:black;border-radius:3px;margin-bottom:10px;opacity:.76}
+nav button:hover img,nav button[aria-current=true] img{opacity:1}
+nav button[aria-current=true] img{outline:1px solid #edede8;outline-offset:3px}
+nav button[aria-current=true],nav button:hover{color:#fff}
+nav span{display:inline-block;font:12px ui-monospace,monospace;color:#9c9ea7;margin-right:9px}
+footer{display:flex;justify-content:space-between;gap:16px;color:#929498;font-size:12px;margin-top:26px}
+@media(min-aspect-ratio:21/9){main{margin:18px auto}.info{margin:13px 0 18px}nav{padding-top:16px}footer{margin-top:18px}}
+.tools{flex-wrap:wrap}
+@media(max-width:800px){main{width:94%}nav{grid-template-columns:repeat(2,1fr);row-gap:20px;column-gap:16px}.info{margin:15px 0 24px}footer span:last-child{display:none}}
+</style>
+<main>
+ <header>
+  <h1><svg width="33" height="29" viewBox="0 0 33 29" fill="none" stroke-width="3.5" aria-hidden="true">
+   <path stroke="#75e3ef" d="M2 26 12 3"/><path stroke="#98a3ff" d="M8 26 18 3"/><path stroke="#f19ac7" d="M14 26 24 3"/><path stroke="#ffd99c" d="M20 26 30 3"/>
+  </svg>Prism studies</h1>
+  <div class="tools">
+   <button id="side" title="Cycle between both screens and each individual screen">Both screens</button>
+   <button id="mode" aria-pressed="true"><svg viewBox="0 0 20 20"><path d="m6 4 10 6-10 6Z"/></svg>Motion</button>
+   <button id="split" aria-pressed="true"><svg viewBox="0 0 20 20"><path d="M2 4h6v12H2zm10 0h6v12h-6z"/></svg>Bezel</button>
+   <button id="expand"><svg viewBox="0 0 20 20"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>Full screen</button>
+  </div>
+ </header>
+ <div id="theater"><div id="stage" class="split"><img id="still" alt=""></div></div>
+ <div class="info">
+  <div aria-live="polite"><h2></h2><p></p></div>
+  <div class="controls">
+   <a id="open" target="_blank" rel="noopener">Open study <svg viewBox="0 0 20 20"><path d="M6 14 15 5m-8 0h8v8"/></svg></a>
+   <button id="prev" aria-label="Previous study"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+   <button id="next" aria-label="Next study"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+  </div>
+ </div>
+ <nav aria-label="Choose a study"></nav>
+ <footer><span id="credit"></span><span>← → &nbsp; Switch studies &nbsp; · &nbsp; S &nbsp; Screen &nbsp; · &nbsp; M &nbsp; Motion &nbsp; · &nbsp; B &nbsp; Bezel &nbsp; · &nbsp; F &nbsp; Full screen</span></footer>
+</main>
+<script>
+const studies = [
+  ['a','Silica Tide','Two glass diatoms drift past each other as bands of color trace their pores and ribs.'],
+  ['b','Tide Organ','Two arches of ribbed glass twist in a tidal basin. The smaller one frames the sun.'],
+  ['c','Nacre Clock','Highlights travel in opposite directions through two spirals of blue and amber glass lenses.'],
+  ['d','Load-Bearing Light','Glass snow settles into two dunes. The weight of each new grain redraws the paths of light below it.'],
+  ['e','Rupert’s Fuse','A fracture races from the curled tip to the heart of a glass drop. A wave of heat seals it again.']
+];
+const $=s=>document.querySelector(s);
+$('nav').style.setProperty('--count',studies.length);
+let selected=0, play=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+const choices=studies.map(([key,name],i)=>{
+  const button=document.createElement('button');
+  const img=new Image();
+  img.alt=''; img.src=key+'/span.jpg';
+  const index=document.createElement('span');
+  index.textContent=key.toUpperCase();
+  button.append(img,index,name);
+  button.onclick=()=>show(i);
+  $('nav').append(button);
+  return button;
+});
+function show(i){
+  selected=(i+studies.length)%studies.length;
+  const [key,name,description]=studies[selected];
+  choices.forEach((button,j)=>button.setAttribute('aria-current',j===selected));
+  $('h2').textContent=key.toUpperCase()+'  /  '+name;
+  $('p').textContent=description;
+  const artist=key==='e'?'Gemini 4 Neon concept, Astra animation':key==='d'?'Claude Opus 5.5':'GPT-6.3 Astra';
+  $('#credit').textContent='3840 × 1080   /   '+artist;
+  $('#open').href=key+'/index.html';
+  $('#still').src=key+'/span.jpg';
+  $('#stage iframe')?.remove();
+  $('#mode').setAttribute('aria-pressed',play);
+  if(play){
+    const frame=document.createElement('iframe');
+    frame.tabIndex=-1;
+    frame.title=name;
+    frame.src=$('#open').href;
+    $('#stage').append(frame);
+  }
+  history.replaceState(null,'','#'+key);
+}
+$('#prev').onclick=()=>show(selected-1);
+$('#next').onclick=()=>show(selected+1);
+$('#mode').onclick=()=>{play=!play;show(selected)};
+$('#side').onclick=()=>{
+  const box=$('#theater');
+  const side=box.dataset.side===undefined?'left':box.dataset.side==='left'?'right':null;
+  if(side)box.dataset.side=side;
+  else delete box.dataset.side;
+  $('#side').textContent=side==='left'?'Left screen':side==='right'?'Right screen':'Both screens';
+  $('#split').disabled=!!side;
+};
+$('#split').onclick=()=>$('#split').setAttribute('aria-pressed',$('#stage').classList.toggle('split'));
+$('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('#theater').requestFullscreen();
+window.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.altKey||event.metaKey)return;
+  const action={arrowleft:'prev',arrowright:'next',b:'split',f:'expand',m:'mode',s:'side'}[event.key.toLowerCase()];
+  if(action){event.preventDefault();$('#'+action).click()}
+});
+show(Math.max(0,studies.findIndex(([key])=>key===location.hash.slice(1))));
+</script>
+</html>
