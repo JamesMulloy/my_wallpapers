@@ -1,7 +1,15 @@
+node_modules/
+*.zip
 
-# Written by ~/bin/ai_usage_feed.ps1
 usage.json
 usage.json.tmp
 
-# Driftwall is its own repository (github.com/JamesMulloy/driftwall)
-wallpaper_app/
+# Generated wallpaper exports
+/Color Studies Live/
+/color-studies/index.html
+/color-studies/collection/Gallery.html
+/color-studies/collection/Live/
+/color-studies/collection/Stills/
+
+# Separate repository
+/wallpaper_app/

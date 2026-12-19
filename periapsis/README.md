@@ -19,4 +19,6 @@ In Wallpaper Engine, choose **Open Wallpaper → Open offline wallpaper (animate
 
 Choose the frame rate in the wallpaper host. The standalone page defaults to 30 FPS. WebGL 2 is required for animation. If the graphics context is unavailable the page displays the [panorama](span.jpg) or [single-screen picture](preview.jpg).
 
-For a direct browser test, try `index.html?bezel=40&speed=60&parallax=0`. See [project.json](project.json) for the full settings list and [ARTWORK.md](ARTWORK.md) for the illustration sources and prompts.
+For a direct browser test, try `index.html?bezel=40&speed=60&parallax=0`. See [project.json](project.json) for the full settings list.
+
+The [hull](js/hull.js), [sky](js/sky.js) and [asteroids](js/basalt.js) embed ImageGen illustrations as PNG data URLs.

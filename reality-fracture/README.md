@@ -19,4 +19,6 @@ In Wallpaper Engine, open [index.html](index.html) as an offline animated wallpa
 - Set **Animation speed** to zero to stop ambient motion and keep mouse parallax. Set **Mouse parallax** to zero too for a still image. The renderer sleeps once motion settles.
 - Adjust **Rift light** independently of overall brightness. **Floating glass splinters** and **Stardust** can be disabled independently.
 
-For a direct browser test, try `index.html?bezel=43&speed=50&parallax=80`. See [project.json](project.json) for the settings and [ARTWORK.md](ARTWORK.md) for the texture prompts.
+For a direct browser test, try `index.html?bezel=43&speed=50&parallax=80`. See [project.json](project.json) for the settings.
+
+[textures.js](js/textures.js) embeds three ImageGen textures as WebP data URLs.
