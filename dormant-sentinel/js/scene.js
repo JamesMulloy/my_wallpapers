@@ -1,6 +1,6 @@
 // Layout and draw order. On a spanned pair of monitors (wider than 2.6:1) the jungle fills one screen and the
-// blueprint the other; on one screen the "Show" setting picks which. Both screens are the same size, so the
-// head bake (W.Head) serves both: the jungle draws its lit layers, the blueprint its wireframe.
+// blueprint the other; on one screen the "Show" setting picks which. Both screens are the same size, so one
+// placement of the head (W.Head) serves both the shaded jungle view and the blueprint.
 W.layout = (w, h) => {
   const S = W.S, wide = w / h > 2.6;
   const mode = S.layout === 'auto' ? (wide ? 'split' : 'jungle') : S.layout;
@@ -17,8 +17,8 @@ W.layout = (w, h) => {
 W.World = {
   async init(gen) {
     await W.Head.init(gen);
-    if (W.Jungle) await W.Jungle.init(gen);
-    if (W.Blueprint) await W.Blueprint.init(gen);
+    if (W.L.jungle) await W.Jungle.init(gen);
+    if (W.L.blue) await W.Blueprint.init(gen);
   },
   draw(ctx, cv, env, t, dt) {
     const L = W.L;
@@ -66,15 +66,6 @@ W.Pulse = (() => {
   };
   return P;
 })();
-
-// Shown instead of a screen when the baked images couldn't be loaded.
-W.drawLoadError = (ctx, w, h, msg) => {
-  ctx.fillStyle = '#0a0907'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#d9a35a'; ctx.font = `${Math.round(16 * W.L.sc)}px Consolas, monospace`; ctx.textAlign = 'center';
-  ctx.fillText(`Dormant Sentinel: ${msg || 'loading failed'}`, w / 2, h / 2);
-  ctx.fillText('The baked/ folder must sit next to index.html (see README).', w / 2, h / 2 + 26 * W.L.sc);
-  ctx.textAlign = 'left';
-};
 
 W.relayout = () => { W.Blueprint && W.Blueprint.relayout && W.Blueprint.relayout(); };
 

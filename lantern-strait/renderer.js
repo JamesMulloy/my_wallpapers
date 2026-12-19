@@ -84,7 +84,7 @@ function createStrait(gl) {
   const target=texture('upper');
   const framebuffer=gl.createFramebuffer();
   const flight=createFlight(gl,program,random);
-  let bw=0,bh=0;
+  let bw=0,bh=0,span=0,horizon=0;
   return (t,view,s)=>{
     const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
     gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
@@ -100,14 +100,19 @@ function createStrait(gl) {
     const field=3240+600*wide;
     const factor=Math.min(.79+.21*wide,w/1600)*s.scale/100;
     const x=w*(.5+832/field)+factor*(32*sin(.071*t)+12*cos(.14*t)-view.dx*28);
-    const y=767+4.5*sin(t*.86)+2*sin(t*1.54)-view.dy*13;
+    const y=767+4.5*sin(t*.86)+2*sin(t*1.54)-view.dy*9;
     const roll=.011*cos(t*.86)+.006*sin(1.24*t);
-    const late=s.twilight ? .5-.5*cos((t+29.)*Math.PI/76) : .32;
+    if(w!==span){
+      horizon=solarHorizon(heights,w,field);
+      span=w;
+    }
+    const {late,elevation,night}=sunlight(s,t,horizon);
     function start(stage){
       gl.useProgram(stage.p);
       const u=stage.u;
       gl.uniform4f(u.camera,w,field,view.dx*16,view.dy*7);
       gl.uniform1f(u.time,t);
+      gl.uniform2f(u.sun,elevation,night);
       gl.uniform4f(u.effects,+s.falls,+s.glow,s.light/100,late);
     }
     gl.viewport(0,0,bw,bh);

@@ -15,6 +15,7 @@ uniform float time;
 uniform vec4 camera; // span width, width of painting in view, horizontal and vertical drift
 uniform sampler2D field;
 uniform vec4 effects; // falls, sparkles, light, twilight
+uniform vec2 sun; // painted disc height, night blend
 #define W camera.x
 float sat(float f) {return clamp(f,0.,1.);}
 float bell(float x){return exp2(-x*x);}
@@ -52,7 +53,7 @@ void main(){
   vec3 c=cliff.rgb;
   float t=time, x=p.x, y=p.y;
   float late=effects.w;
-  float elevation=399.+127.*late;
+  float elevation=sun.x, night=sun.y;
   vec2 solar=vec2((x-1010.)*W/camera.y,y-elevation);
   float radius=min(77.,W*.068);
   float ridge=211.+texture(skyline,vec2((x+128.)/4096.,.5)).r*510.;
@@ -60,26 +61,31 @@ void main(){
   float veil=bell((y-434.)/2.4)+.54*bell((y-424.)/1.8);
   // Warm haze gives way to violet shade. Preserve the fires in the cliff.
   float fire=smoothstep(.12,.42,c.r-c.g)*smoothstep(.22,.61,c.r)*(1.-smoothstep(.32,.67,c.g));
+  float litWindow=smoothstep(.3,.68,c.r-c.b)*(1.-smoothstep(64.,97.,abs(x-724.)));
+  fire=max(fire,litWindow);
   float sky=smoothstep(.52,.93,c.r);
   vec3 dusk=c*vec3(.3,.32,.65)+sky*vec3(.52,.09,.027)*smoothstep(235.,660.,y);
   dusk*=1.-.28*smoothstep(ridge-1.,ridge+1.,y)*bell((x-1010.)/415.);
   c=mix(c,dusk,late*(1.-.88*fire));
   c*=1.-sky*vec3(.011,.125,.22);
   c=mix(c,vec3(1.,.986,.85)-late*vec3(.0,.22,.43),disc*(1.-.23*veil));
+  // Replace the afterglow with a cool sky, retaining the cliff lanterns.
+  vec3 midnight=vec3(.06,.21,.48)*c.r+vec3(.36,.54,.8)*c.b;
+  c=mix(c,midnight,night*bell((x-995.)/855.)*(1.-fire));
   float mist=bell((y-673.)/65.);
   float turbulence=n(p*vec2(.004,.016)+vec2(.088*t,.013*t));
   float swirl=n(p*vec2(.011,.025)-vec2(.07*t,.022*t)+turbulence*2.);
   float fog=mist*(.08+.34*turbulence+.25*swirl);
   float west=bell((x-995.)/568.);
   float east=bell((x-2760.)/750.);
-  c+=fog*(vec3(1.,.49,.205)*west+vec3(.2,.78,.88)*east)*(.46-.22*late);
+  c+=fog*(mix(vec3(1.,.49,.205),vec3(.13,.46,.88),night)*west+vec3(.2,.78,.88)*east)*(.46-.22*late);
   c+=bell((x-2680.)/466.)*bell((y-686.)/18.)*vec3(.1,.29,.34)*(.24+swirl);
-  float sun=beam(x-1140.,y,.2);
+  float westBeam=beam(x-1140.,y,.2);
   float blue=beam(x-2975.,y,9.);
-  c+=effects.z*(sun*vec3(.136,.087,.032)*smoothstep(80.,260.,y)+blue*vec3(.13,.26,.26))*(.74+.23*turbulence);
+  c+=effects.z*(westBeam*mix(vec3(.136,.087,.032),vec3(.02,.046,.10),night)*smoothstep(80.,260.,y)+blue*vec3(.13,.26,.26))*(.74+.23*turbulence);
   // Sun glancing out past the aperture and scattered by the mist.
-  c+=vec3(.18,.068,.036)*halo((p-vec2(1009.,elevation))/vec2(245.,161.));
-  c+=vec3(.094,.030,.008)*bell((y-elevation)/4.)*bell((x-1010.)/460.)*effects.z;
+  c+=(1.-night)*vec3(.18,.068,.036)*halo((p-vec2(1009.,elevation))/vec2(245.,161.));
+  c+=(1.-night)*vec3(.094,.030,.008)*bell((y-elevation)/4.)*bell((x-1010.)/460.)*effects.z;
   if(effects.x>0.){
     float fall=waterfall(p-vec2(2236.,0.),163.,17.)+.57*waterfall(p-vec2(2212.,0.),187.,7.)
             +.89*waterfall(p-vec2(3186.,0.),106.,29.)+.7*waterfall(p-vec2(3221.,0.),119.,8.)
@@ -140,7 +146,9 @@ vec3 over(vec3 c,vec4 front){return c*(1.-front.a)+front.rgb;}
 // slopes displace the reflection ray independently, preserving vertical glints.
 vec3 water(vec2 p,float bank,vec2 boat) {
   float t=time;
-  float z=max(.13,(p.y-575.)/505.);
+  // The wave field, shore and reflected view share a camera origin.
+  float waterY=p.y+camera.w;
+  float z=max(.13,(waterY-575.)/505.);
   vec2 r=vec2((p.x-.5*W)*.26/z,630./z);
   vec2 wind=vec2(.51,-1.28)*t;
   vec2 a=r*vec2(.011,.022);
@@ -159,13 +167,13 @@ vec3 water(vec2 p,float bank,vec2 boat) {
   vec3 scattered=landscape(mirror+vec2(bump.x*.28,-8.-z*24.));
   refl=mix(refl,scattered,.19);
   float px=paintX(p.x);
-  float sun=bell((px-1010.)/(178.+149.*z));
+  float sunlight=(1.-sun.y)*bell((px-1010.)/(178.+149.*z));
   float east=bell((px-2750.)/707.);
   float facing=sat(.42+slope*1.33);
   vec3 body=vec3(.002,.036,.087)+vec3(.004,.124,.17)*east;
   float reflectivity=clamp(.96-.51*z+slope*.45,.17,.95);
   vec3 c=mix(body*(.58+facing*.95),refl,reflectivity);
-  c+=vec3(1.,.55,.16)*sun*(.04+.64*smoothstep(.15,.46,slope+.29*(fine-.5)))*(1.-effects.w*.56);
+  c+=vec3(1.,.55,.16)*sunlight*(.04+.64*smoothstep(.15,.46,slope+.29*(fine-.5)))*(1.-effects.w*.56);
   c+=vec3(.15,.75,.86)*east*pow(facing,8.)*.36;
   float lace=bell((shortwave+.4*crosswind+.21*fine-.93)*19.);
   float rim=exp(-abs(d)*.077);
@@ -190,9 +198,9 @@ vec3 water(vec2 p,float bank,vec2 boat) {
   c+=vec3(.63,.98,1.)*(foam+wake)*smoothstep(.63,.79,fine);
   c+=effects.y*cyan*pow(sat(.23*swell+.38*shortwave+.48*fine),15.)*(.2+z)*.85;
   // A tide line breaks up around eddies. Only the displaced crests ignite.
-  float bend=n(vec2(px*.003-.045*t,p.y*.004+t*.027));
+  float bend=n(vec2(px*.003-.045*t,waterY*.004+t*.027));
   float path=930.+70.*sin(px*.0047+.11*t)+114.*(bend-.5);
-  float lane=p.y-path+74.*(crosswind-.5)+43.*(swell-.5);
+  float lane=waterY-path+74.*(crosswind-.5)+43.*(swell-.5);
   float current=exp2(-abs(lane)*.058)+.35*exp2(-abs(lane+95.*(bend-.78))*.085);
   float spark=n(r*vec2(.19,.29)+wind*.51+shortwave*.71);
   c+=effects.y*cyan*current*(.34+effects.w*.79)*(.24+.84*lace+1.7*smoothstep(.75,.94,spark));

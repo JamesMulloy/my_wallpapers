@@ -49,17 +49,19 @@
 
   window.wallpaperPropertyListener = {
     applyUserProperties(p) {
-      let rebuild = false;
+      let rebuild = false, relayout = false;
       for (const k in p) {
-        if (!(k in W.S)) continue;
+        // Wallpaper Engine pushes every property at startup and on each change; only real changes count.
+        if (!(k in W.S) || W.S[k] === p[k].value) continue;
         W.S[k] = p[k].value;
         if (k === 'seed' || k === 'quality') rebuild = true;
         if (k === 'timemode' || k === 'timespeed') W.simStart = Date.now();
-        // Moving the screens around only needs a new bake if each screen's size changed.
-        if ((k === 'layout' || k === 'swap') && W.L) {
-          const L = W.layout(cv.width, cv.height);
-          if (L.bw === W.L.bw && L.bh === W.L.bh) { W.L = L; W.relayout && W.relayout(); } else rebuild = true;
-        }
+        if (k === 'layout' || k === 'swap') relayout = true;
+      }
+      // Swapping the screens only moves them. A different set of screens (or screen size) needs each one built.
+      if (relayout && !rebuild && W.L) {
+        const L = W.layout(cv.width, cv.height), kinds = l => l.screens.map(s => s.kind).sort().join();
+        if (L.bw === W.L.bw && L.bh === W.L.bh && kinds(L) === kinds(W.L)) { W.L = L; W.relayout(); } else rebuild = true;
       }
       if (rebuild) rebuildSoon(500); else W.HUD.reset();
     },

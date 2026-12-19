@@ -8,7 +8,13 @@
   "tags": ["Ocean", "Landscape", "Fantasy", "Relaxing"],
   "general": {
     "properties": {
-      "twilight": {"order": 10, "text": "Cycle through twilight", "type": "bool", "value": true},
+      "sunmode": {"order": 10, "text": "Sun timing", "type": "combo", "value": "local", "options": [
+        {"label": "Local sunrise and sunset", "value": "local"},
+        {"label": "Twilight loop (152 seconds)", "value": "loop"},
+        {"label": "Hold golden hour", "value": "fixed"}
+      ]},
+      "latitude": {"order": 11, "text": "Latitude (north positive)", "type": "slider", "min": -90, "max": 90, "value": 42.5, "fraction": true, "precision": 2, "editable": true, "condition": "sunmode.value == 'local'"},
+      "longitude": {"order": 12, "text": "Longitude (east positive)", "type": "slider", "min": -180, "max": 180, "value": -71, "fraction": true, "precision": 2, "editable": true, "condition": "sunmode.value == 'local'"},
       "birds": {"order": 20, "text": "Swifts", "type": "bool", "value": true},
       "falls": {"order": 30, "text": "Waterfalls", "type": "bool", "value": true},
       "glow": {"order": 40, "text": "Bioluminescent tide", "type": "bool", "value": true},
@@ -16,6 +22,7 @@
       "scale": {"order": 60, "text": "Ship size (%)", "type": "slider", "value": 90, "min": 65, "max": 112},
       "speed": {"order": 70, "text": "Motion speed (%)", "type": "slider", "value": 100, "min": 0, "max": 200},
       "parallax": {"order": 80, "text": "Mouse parallax", "type": "slider", "value": 55, "min": 0, "max": 100},
+      "vertical": {"order": 81, "text": "Vertical parallax (%)", "type": "slider", "value": 25, "min": 0, "max": 100},
       "bezel": {"order": 90, "text": "Combined center bezel (px)", "type": "slider", "value": 0, "min": 0, "max": 200, "editable": true},
       "brightness": {"order": 100, "text": "Brightness (%)", "type": "slider", "value": 100, "min": 25, "max": 115},
       "quality": {"order": 110, "text": "Render resolution", "type": "combo", "value": "medium", "options": [
