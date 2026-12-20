@@ -23,11 +23,16 @@ function study(name, description, draw) {
   function tick(now) {
     ticket=0
     if(document.hidden||paused)return
-    if(now>=due-1){
-      const interval=1000/Math.min(options.fps,hostRate)
+    // Driftwall already spaces callbacks at the host limit. A second deadline
+    // can discard an early refresh (e.g. 60 FPS on a 144 Hz display).
+    const hostPaced=window.__driftwall && hostRate<=options.fps
+    if(hostPaced || now>=due-1){
       if(last!==null)time+=Math.min(250,now-last)*options.speed/100000
       last=now
-      due=(due && now-due<interval ? due : now)+interval
+      if(!hostPaced){
+        const interval=1000/Math.min(options.fps,hostRate)
+        due=(due && now-due<interval ? due : now)+interval
+      }
       frame()
     }
     if(options.speed)ticket=requestAnimationFrame(tick)
@@ -51,14 +56,18 @@ function study(name, description, draw) {
   }
   window.wallpaperPropertyListener={
     applyUserProperties(props) {
-      for(const [key,min,max] of [['speed',0,160],['fps',5,30],['quality',50,100],['brightness',25,130]]){
+      for(const [key,min,max] of [['speed',0,160],['fps',5,60],['quality',50,100],['brightness',25,130]]){
         const value=Number(props[key]?.value)
         if(Number.isFinite(value)) options[key]=Math.min(max,Math.max(min,value))
       }
       canvas.style.filter=options.brightness===100?'none':'brightness('+options.brightness+'%)'
       refresh()
     },
-    applyGeneralProperties(props) { hostRate=Number(props.fps)>0?Number(props.fps):Infinity },
+    applyGeneralProperties(props) {
+      const rate=Number(props.fps)>0?Number(props.fps):Infinity
+      if(rate!==hostRate)due=0
+      hostRate=rate
+    },
     setPaused(value) {
       paused=Boolean(value)
       if(paused)stop()

@@ -4,6 +4,7 @@ const {createCanvas, Path2D} = require('@napi-rs/canvas')
 process.chdir(__dirname)
 const choices = ['black-b','white-d','brown-b','pink-c','red-a','orange-a','yellow-c','green-b','cyan-c','blue-c','purple-a','gray-a']
 const origins = {'orange-a':91,'brown-b':143,'purple-a':106}
+const rates = {'purple-a':60,'red-a':30,'blue-c':24}
 const save = (path,data)=>{
   if(fs.existsSync(path) && fs.readFileSync(path).equals(Buffer.from(data)))return
   fs.writeFileSync(path+'.new',data)
@@ -40,12 +41,12 @@ for(const id of choices){
         save(dir+'/preview.jpg',thumb.toBuffer('image/jpeg',94))
       }
     }
-    const rate=id==='red-a'?30:id==='blue-c'?24:15
+    const rate=rates[id]??15
     save(dir+'/project.json',JSON.stringify({title,description,type:'web',file:'index.html',preview:'preview.jpg',tags:['Color Studies',color],
       contentrating:'Everyone',general:{supportsaudioprocessing:false,properties:{
         speed:slider(1,'Speed (%)',0,160,100),
         brightness:slider(2,'Brightness (%)',25,130,100),
-        fps:slider(3,'Frame limit',5,30,rate),
+        fps:slider(3,'Frame limit',5,60,rate),
         quality:slider(4,'Render scale (%)',50,100,100)
       }}},null,2)+'\n')
     save(dir+'/index.html','<!doctype html>\n<head><meta charset="utf-8">\n<title>'+title+'</title>\n'+
